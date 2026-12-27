@@ -1,3 +1,4 @@
+import os
 import json
 import re
 import urllib.parse
@@ -38,5 +39,6 @@ class Handler(SimpleHTTPRequestHandler):
         return [{"id": vid, "title": f"{query} - {label}", "channel": "YouTube"} for vid in ids]
 
 if __name__ == "__main__":
-    print("Running on http://localhost:5500")
-    ThreadingHTTPServer(("127.0.0.1", 5500), Handler).serve_forever()
+    port = int(os.environ.get("PORT"))
+    print("Running on 0.0.0.0:{port}")
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
