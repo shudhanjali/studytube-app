@@ -20,65 +20,19 @@ SESSION_TTL = 60 * 60 * 24 * 7
 def init_db():
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()
-    cur.execute(
-        """
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            email TEXT UNIQUE NOT NULL,
-            salt TEXT NOT NULL,
-            pw_hash TEXT NOT NULL
-        )
-        """
-    )
-    cur.execute(
-        """
-        CREATE TABLE IF NOT EXISTS subscriptions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            email TEXT NOT NULL,
-            name TEXT NOT NULL,
-            topic TEXT NOT NULL,
-            UNIQUE(email, name)
-        )
-        """
-    )
-    cur.execute(
-        """
-        CREATE TABLE IF NOT EXISTS library (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            email TEXT NOT NULL,
-            video_id TEXT NOT NULL,
-            title TEXT NOT NULL,
-            channel TEXT NOT NULL,
-            UNIQUE(email, video_id)
-        )
-        """
-    )
-    cur.execute(
-        """
-        CREATE TABLE IF NOT EXISTS history (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            email TEXT NOT NULL,
-            video_id TEXT NOT NULL,
-            title TEXT NOT NULL,
-            watched_at INTEGER NOT NULL
-        )
-        """
-    )
-    cur.execute(
-        """
-        CREATE TABLE IF NOT EXISTS study_stats (
-            email TEXT PRIMARY KEY,
-            seconds_studied INTEGER NOT NULL DEFAULT 0
-        )
-        """
-    )
+    cur.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, pw_hash TEXT NOT NULL)")
+    cur.execute("CREATE TABLE IF NOT EXISTS subscriptions (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, name TEXT NOT NULL, topic TEXT NOT NULL, UNIQUE(email, name))")
+    cur.execute("CREATE TABLE IF NOT EXISTS library (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, video_id TEXT NOT NULL, title TEXT NOT NULL, channel TEXT NOT NULL, UNIQUE(email, video_id))")
+    cur.execute("CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, video_id TEXT NOT NULL, title TEXT NOT NULL, watched_at INTEGER NOT NULL)")
+    cur.execute("CREATE TABLE IF NOT EXISTS study_stats (email TEXT PRIMARY KEY, seconds_studied INTEGER NOT NULL DEFAULT 0)")
+    cur.execute("CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, updated_at INTEGER NOT NULL)")
+    cur.execute("CREATE TABLE IF NOT EXISTS progress (email TEXT NOT NULL, video_id TEXT NOT NULL, title TEXT NOT NULL, completed INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY(email, video_id))")
     conn.commit()
     conn.close()
 
 
 def hash_password(password, salt):
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120000)
-    return dk.hex()
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120000).hex()
 
 
 def make_token(email):
@@ -115,9 +69,7 @@ def get_session_user(headers):
     except Exception:
         return None
     morsel = cookie.get("st_session")
-    if not morsel:
-        return None
-    return verify_token(morsel.value)
+    return verify_token(morsel.value) if morsel else None
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -139,16 +91,10 @@ class Handler(SimpleHTTPRequestHandler):
 
     def ensure_default_subs(self, conn, email):
         cur = conn.cursor()
-        cur.execute("SELECT COUNT(*) FROM subscriptions WHERE email = ?", (email,))
-        if cur.fetchone()[0] == 0:
-            defaults = [
-                (email, "StudyHub", "SQL tutorial"),
-                (email, "Code Academy", "Python tutorial"),
-                (email, "Digital Logic Lab", "digital electronics"),
-            ]
+        if cur.execute("SELECT COUNT(*) FROM subscriptions WHERE email = ?", (email,)).fetchone()[0] == 0:
             cur.executemany(
                 "INSERT OR IGNORE INTO subscriptions (email, name, topic) VALUES (?, ?, ?)",
-                defaults,
+                [(email, "StudyHub", "SQL tutorial"), (email, "Code Academy", "Python tutorial"), (email, "Digital Logic Lab", "digital electronics")],
             )
             conn.commit()
 
@@ -162,9 +108,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(401, {"error": "Unauthorized"})
             conn = sqlite3.connect(DB_PATH)
             self.ensure_default_subs(conn, user)
-            cur = conn.cursor()
-            cur.execute("SELECT seconds_studied FROM study_stats WHERE email = ?", (user,))
-            row = cur.fetchone()
+            row = conn.execute("SELECT seconds_studied FROM study_stats WHERE email = ?", (user,)).fetchone()
             conn.close()
             return self.send_json(200, {"email": user, "seconds_studied": row[0] if row else 0})
 
@@ -172,11 +116,8 @@ class Handler(SimpleHTTPRequestHandler):
             user = get_session_user(self.headers)
             if not user:
                 return self.send_json(401, {"error": "Login required"})
-            is_shorts = path.startswith("/api/shorts")
             qs = urllib.parse.parse_qs(parsed.query)
-            q = qs.get("q", [""])[0]
-            items = self.search_yt(q, shorts_only=is_shorts)
-            return self.send_json(200, {"items": items})
+            return self.send_json(200, {"items": self.search_yt(qs.get("q", [""])[0], shorts_only=path.startswith("/api/shorts"))})
 
         if path == "/api/subscriptions":
             user = get_session_user(self.headers)
@@ -184,10 +125,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(401, {"error": "Login required"})
             conn = sqlite3.connect(DB_PATH)
             self.ensure_default_subs(conn, user)
-            rows = conn.execute(
-                "SELECT id, name, topic FROM subscriptions WHERE email = ? ORDER BY id DESC",
-                (user,),
-            ).fetchall()
+            rows = conn.execute("SELECT id, name, topic FROM subscriptions WHERE email = ? ORDER BY id DESC", (user,)).fetchall()
             conn.close()
             return self.send_json(200, {"items": [{"id": r[0], "name": r[1], "topic": r[2]} for r in rows]})
 
@@ -196,10 +134,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not user:
                 return self.send_json(401, {"error": "Login required"})
             conn = sqlite3.connect(DB_PATH)
-            rows = conn.execute(
-                "SELECT video_id, title, channel FROM library WHERE email = ? ORDER BY id DESC",
-                (user,),
-            ).fetchall()
+            rows = conn.execute("SELECT video_id, title, channel FROM library WHERE email = ? ORDER BY id DESC", (user,)).fetchall()
             conn.close()
             return self.send_json(200, {"items": [{"id": r[0], "title": r[1], "channel": r[2]} for r in rows]})
 
@@ -208,12 +143,29 @@ class Handler(SimpleHTTPRequestHandler):
             if not user:
                 return self.send_json(401, {"error": "Login required"})
             conn = sqlite3.connect(DB_PATH)
-            rows = conn.execute(
-                "SELECT video_id, title, watched_at FROM history WHERE email = ? ORDER BY id DESC LIMIT 30",
-                (user,),
-            ).fetchall()
+            rows = conn.execute("SELECT video_id, title, watched_at FROM history WHERE email = ? ORDER BY id DESC LIMIT 30", (user,)).fetchall()
             conn.close()
             return self.send_json(200, {"items": [{"id": r[0], "title": r[1], "watched_at": r[2]} for r in rows]})
+
+        if path == "/api/notes":
+            user = get_session_user(self.headers)
+            if not user:
+                return self.send_json(401, {"error": "Login required"})
+            conn = sqlite3.connect(DB_PATH)
+            rows = conn.execute("SELECT id, title, body, updated_at FROM notes WHERE email = ? ORDER BY id DESC", (user,)).fetchall()
+            conn.close()
+            return self.send_json(200, {"items": [{"id": r[0], "title": r[1], "body": r[2], "updated_at": r[3]} for r in rows]})
+
+        if path == "/api/progress":
+            user = get_session_user(self.headers)
+            if not user:
+                return self.send_json(401, {"error": "Login required"})
+            conn = sqlite3.connect(DB_PATH)
+            rows = conn.execute("SELECT video_id, title, completed, updated_at FROM progress WHERE email = ? ORDER BY updated_at DESC", (user,)).fetchall()
+            conn.close()
+            items = [{"id": r[0], "title": r[1], "completed": bool(r[2]), "updated_at": r[3]} for r in rows]
+            done = sum(1 for x in items if x["completed"])
+            return self.send_json(200, {"items": items, "completed_count": done, "total_count": len(items)})
 
         super().do_GET()
 
@@ -222,55 +174,37 @@ class Handler(SimpleHTTPRequestHandler):
         path = parsed.path
 
         if path == "/api/logout":
-            return self.send_json(
-                200,
-                {"ok": True},
-                [("Set-Cookie", "st_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")],
-            )
+            return self.send_json(200, {"ok": True}, [("Set-Cookie", "st_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")])
 
         if path in ("/api/signup", "/api/login"):
             try:
                 data = self.read_json()
             except Exception:
                 return self.send_json(400, {"error": "Invalid JSON"})
-
             email = (data.get("email") or "").strip().lower()
             password = data.get("password") or ""
             if "@" not in email or len(password) < 6:
                 return self.send_json(400, {"error": "Valid email and 6+ char password required"})
-
             conn = sqlite3.connect(DB_PATH)
             cur = conn.cursor()
-
             if path == "/api/signup":
                 salt = secrets.token_hex(16)
-                pw_hash = hash_password(password, salt)
                 try:
-                    cur.execute(
-                        "INSERT INTO users (email, salt, pw_hash) VALUES (?, ?, ?)",
-                        (email, salt, pw_hash),
-                    )
+                    cur.execute("INSERT INTO users (email, salt, pw_hash) VALUES (?, ?, ?)", (email, salt, hash_password(password, salt)))
                     conn.commit()
                     self.ensure_default_subs(conn, email)
                 except sqlite3.IntegrityError:
                     conn.close()
                     return self.send_json(409, {"error": "Account already exists"})
             else:
-                cur.execute("SELECT salt, pw_hash FROM users WHERE email = ?", (email,))
-                row = cur.fetchone()
-                if not row:
-                    conn.close()
-                    return self.send_json(401, {"error": "Invalid email or password"})
-                salt, stored_hash = row
-                if not hmac.compare_digest(hash_password(password, salt), stored_hash):
+                row = cur.execute("SELECT salt, pw_hash FROM users WHERE email = ?", (email,)).fetchone()
+                if not row or not hmac.compare_digest(hash_password(password, row[0]), row[1]):
                     conn.close()
                     return self.send_json(401, {"error": "Invalid email or password"})
                 self.ensure_default_subs(conn, email)
-
             conn.close()
             token = make_token(email)
-            cookie_val = f"st_session={token}; Path=/; Max-Age={SESSION_TTL}; HttpOnly; SameSite=Lax"
-            return self.send_json(200, {"email": email}, [("Set-Cookie", cookie_val)])
+            return self.send_json(200, {"email": email}, [("Set-Cookie", f"st_session={token}; Path=/; Max-Age={SESSION_TTL}; HttpOnly; SameSite=Lax")])
 
         user = get_session_user(self.headers)
         if not user:
@@ -281,59 +215,62 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception:
             return self.send_json(400, {"error": "Invalid JSON"})
 
+        conn = sqlite3.connect(DB_PATH)
         if path == "/api/subscriptions":
             name = (data.get("name") or "").strip()
             topic = (data.get("topic") or name).strip()
-            if not name:
-                return self.send_json(400, {"error": "Channel name required"})
-            conn = sqlite3.connect(DB_PATH)
-            conn.execute(
-                "INSERT OR IGNORE INTO subscriptions (email, name, topic) VALUES (?, ?, ?)",
-                (user, name, topic),
-            )
-            conn.commit()
+            if name:
+                conn.execute("INSERT OR IGNORE INTO subscriptions (email, name, topic) VALUES (?, ?, ?)", (user, name, topic))
+                conn.commit()
             conn.close()
             return self.send_json(200, {"ok": True})
 
         if path == "/api/library":
             vid = (data.get("id") or "").strip()
-            title = (data.get("title") or "Video").strip()
-            channel = (data.get("channel") or "StudyTube").strip()
-            if not vid:
-                return self.send_json(400, {"error": "Video id required"})
-            conn = sqlite3.connect(DB_PATH)
-            conn.execute(
-                "INSERT OR IGNORE INTO library (email, video_id, title, channel) VALUES (?, ?, ?, ?)",
-                (user, vid, title, channel),
-            )
-            conn.commit()
+            if vid:
+                conn.execute("INSERT OR IGNORE INTO library (email, video_id, title, channel) VALUES (?, ?, ?, ?)", (user, vid, (data.get("title") or "Video").strip(), (data.get("channel") or "StudyTube").strip()))
+                conn.commit()
             conn.close()
             return self.send_json(200, {"ok": True})
 
         if path == "/api/history":
             vid = (data.get("id") or "").strip()
-            title = (data.get("title") or "Video").strip()
-            if not vid:
-                return self.send_json(400, {"error": "Video id required"})
-            conn = sqlite3.connect(DB_PATH)
-            conn.execute(
-                "INSERT INTO history (email, video_id, title, watched_at) VALUES (?, ?, ?, ?)",
-                (user, vid, title, int(time.time())),
-            )
-            conn.commit()
+            if vid:
+                conn.execute("INSERT INTO history (email, video_id, title, watched_at) VALUES (?, ?, ?, ?)", (user, vid, (data.get("title") or "Video").strip(), int(time.time())))
+                conn.commit()
+            conn.close()
+            return self.send_json(200, {"ok": True})
+
+        if path == "/api/notes":
+            title = (data.get("title") or "Study Note").strip()
+            body = (data.get("body") or "").strip()
+            if body:
+                conn.execute("INSERT INTO notes (email, title, body, updated_at) VALUES (?, ?, ?, ?)", (user, title, body, int(time.time())))
+                conn.commit()
+            conn.close()
+            return self.send_json(200, {"ok": True})
+
+        if path == "/api/progress":
+            vid = (data.get("id") or "").strip()
+            if vid:
+                conn.execute(
+                    """
+                    INSERT INTO progress (email, video_id, title, completed, updated_at) VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(email, video_id) DO UPDATE SET title=excluded.title, completed=excluded.completed, updated_at=excluded.updated_at
+                    """,
+                    (user, vid, (data.get("title") or "Video").strip(), 1 if data.get("completed") else 0, int(time.time())),
+                )
+                conn.commit()
             conn.close()
             return self.send_json(200, {"ok": True})
 
         if path == "/api/study-time":
             delta = int(data.get("seconds") or 0)
             if delta <= 0 or delta > 3600:
+                conn.close()
                 return self.send_json(400, {"error": "Invalid seconds"})
-            conn = sqlite3.connect(DB_PATH)
             conn.execute(
-                """
-                INSERT INTO study_stats (email, seconds_studied) VALUES (?, ?)
-                ON CONFLICT(email) DO UPDATE SET seconds_studied = seconds_studied + excluded.seconds_studied
-                """,
+                "INSERT INTO study_stats (email, seconds_studied) VALUES (?, ?) ON CONFLICT(email) DO UPDATE SET seconds_studied = seconds_studied + excluded.seconds_studied",
                 (user, delta),
             )
             conn.commit()
@@ -341,6 +278,7 @@ class Handler(SimpleHTTPRequestHandler):
             conn.close()
             return self.send_json(200, {"seconds_studied": total})
 
+        conn.close()
         self.send_json(404, {"error": "Not found"})
 
     def do_DELETE(self):
@@ -351,25 +289,22 @@ class Handler(SimpleHTTPRequestHandler):
         qs = urllib.parse.parse_qs(parsed.query)
         conn = sqlite3.connect(DB_PATH)
         if parsed.path == "/api/subscriptions":
-            sub_id = qs.get("id", [""])[0]
-            conn.execute("DELETE FROM subscriptions WHERE email = ? AND id = ?", (user, sub_id))
-            conn.commit()
+            conn.execute("DELETE FROM subscriptions WHERE email = ? AND id = ?", (user, qs.get("id", [""])[0]))
+        elif parsed.path == "/api/library":
+            conn.execute("DELETE FROM library WHERE email = ? AND video_id = ?", (user, qs.get("id", [""])[0]))
+        elif parsed.path == "/api/notes":
+            conn.execute("DELETE FROM notes WHERE email = ? AND id = ?", (user, qs.get("id", [""])[0]))
+        else:
             conn.close()
-            return self.send_json(200, {"ok": True})
-        if parsed.path == "/api/library":
-            vid = qs.get("id", [""])[0]
-            conn.execute("DELETE FROM library WHERE email = ? AND video_id = ?", (user, vid))
-            conn.commit()
-            conn.close()
-            return self.send_json(200, {"ok": True})
+            return self.send_json(404, {"error": "Not found"})
+        conn.commit()
         conn.close()
-        self.send_json(404, {"error": "Not found"})
+        self.send_json(200, {"ok": True})
 
     def search_yt(self, query, shorts_only=False):
         if not query:
             return []
-        search_q = f"{query} shorts" if shorts_only else query
-        url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote(search_q)
+        url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote(f"{query} shorts" if shorts_only else query)
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         try:
             with urllib.request.urlopen(req, timeout=8) as resp:
