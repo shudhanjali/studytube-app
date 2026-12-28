@@ -16,6 +16,13 @@ DB_PATH = os.environ.get("DB_PATH", "studytube.db")
 SECRET = os.environ.get("AUTH_SECRET", "studytube-dev-secret-change-me").encode("utf-8")
 SESSION_TTL = 60 * 60 * 24 * 7
 
+BLOCKED_WORDS = (
+    "song", "songs", "music", "dj", "remix", "movie", "trailer", "teaser",
+    "comedy", "funny", "roast", "prank", "dance", "status", "whatsapp",
+    "gaming", "gameplay", "bgmi", "free fire", "minecraft", "vlog", "reaction",
+    "tiktok", "web series", "serial", "kapil", "shayari", "item song"
+)
+
 
 def init_db():
     conn = sqlite3.connect(DB_PATH)
@@ -72,6 +79,11 @@ def get_session_user(headers):
     return verify_token(morsel.value) if morsel else None
 
 
+def is_study_safe(text):
+    low = (text or "").lower()
+    return not any(word in low for word in BLOCKED_WORDS)
+
+
 class Handler(SimpleHTTPRequestHandler):
     def send_json(self, status, payload, extra_headers=None):
         body = json.dumps(payload).encode("utf-8")
@@ -94,7 +106,11 @@ class Handler(SimpleHTTPRequestHandler):
         if cur.execute("SELECT COUNT(*) FROM subscriptions WHERE email = ?", (email,)).fetchone()[0] == 0:
             cur.executemany(
                 "INSERT OR IGNORE INTO subscriptions (email, name, topic) VALUES (?, ?, ?)",
-                [(email, "StudyHub", "SQL tutorial"), (email, "Code Academy", "Python tutorial"), (email, "Digital Logic Lab", "digital electronics")],
+                [
+                    (email, "Kids & Basics", "1 2 3 counting kids learning"),
+                    (email, "General Knowledge & Exams", "GK current affairs study"),
+                    (email, "College & Coding", "study lecture explanation"),
+                ],
             )
             conn.commit()
 
@@ -117,7 +133,10 @@ class Handler(SimpleHTTPRequestHandler):
             if not user:
                 return self.send_json(401, {"error": "Login required"})
             qs = urllib.parse.parse_qs(parsed.query)
-            return self.send_json(200, {"items": self.search_yt(qs.get("q", [""])[0], shorts_only=path.startswith("/api/shorts"))})
+            raw_q = (qs.get("q", [""])[0] or "").strip()
+            if not is_study_safe(raw_q):
+                return self.send_json(200, {"items": [], "blocked": True})
+            return self.send_json(200, {"items": self.search_yt(raw_q, shorts_only=path.startswith("/api/shorts"))})
 
         if path == "/api/subscriptions":
             user = get_session_user(self.headers)
@@ -219,7 +238,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/subscriptions":
             name = (data.get("name") or "").strip()
             topic = (data.get("topic") or name).strip()
-            if name:
+            if name and is_study_safe(name):
                 conn.execute("INSERT OR IGNORE INTO subscriptions (email, name, topic) VALUES (?, ?, ?)", (user, name, topic))
                 conn.commit()
             conn.close()
@@ -228,7 +247,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/library":
             vid = (data.get("id") or "").strip()
             if vid:
-                conn.execute("INSERT OR IGNORE INTO library (email, video_id, title, channel) VALUES (?, ?, ?, ?)", (user, vid, (data.get("title") or "Video").strip(), (data.get("channel") or "StudyTube").strip()))
+                conn.execute("INSERT OR IGNORE INTO library (email, video_id, title, channel) VALUES (?, ?, ?, ?)", (user, vid, (data.get("title") or "Study Video").strip(), (data.get("channel") or "StudyTube").strip()))
                 conn.commit()
             conn.close()
             return self.send_json(200, {"ok": True})
@@ -236,7 +255,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/history":
             vid = (data.get("id") or "").strip()
             if vid:
-                conn.execute("INSERT INTO history (email, video_id, title, watched_at) VALUES (?, ?, ?, ?)", (user, vid, (data.get("title") or "Video").strip(), int(time.time())))
+                conn.execute("INSERT INTO history (email, video_id, title, watched_at) VALUES (?, ?, ?, ?)", (user, vid, (data.get("title") or "Study Video").strip(), int(time.time())))
                 conn.commit()
             conn.close()
             return self.send_json(200, {"ok": True})
@@ -258,7 +277,7 @@ class Handler(SimpleHTTPRequestHandler):
                     INSERT INTO progress (email, video_id, title, completed, updated_at) VALUES (?, ?, ?, ?, ?)
                     ON CONFLICT(email, video_id) DO UPDATE SET title=excluded.title, completed=excluded.completed, updated_at=excluded.updated_at
                     """,
-                    (user, vid, (data.get("title") or "Video").strip(), 1 if data.get("completed") else 0, int(time.time())),
+                    (user, vid, (data.get("title") or "Study Video").strip(), 1 if data.get("completed") else 0, int(time.time())),
                 )
                 conn.commit()
             conn.close()
@@ -302,9 +321,9 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_json(200, {"ok": True})
 
     def search_yt(self, query, shorts_only=False):
-        if not query:
-            return []
-        url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote(f"{query} shorts" if shorts_only else query)
+        base = query if query else "study education learning"
+        search_q = f"{base} shorts" if shorts_only else base
+        url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote(search_q)
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         try:
             with urllib.request.urlopen(req, timeout=8) as resp:
@@ -315,10 +334,10 @@ class Handler(SimpleHTTPRequestHandler):
         for vid in re.findall(r'"videoId":"([a-zA-Z0-9_-]{11})"', html):
             if vid not in ids:
                 ids.append(vid)
-            if len(ids) >= 15:
+            if len(ids) >= 12:
                 break
-        label = "Short" if shorts_only else "Video"
-        return [{"id": vid, "title": f"{query} - {label}", "channel": "StudyTube"} for vid in ids]
+        label = "Study Short" if shorts_only else "Study"
+        return [{"id": vid, "title": f"{base} — {label}", "channel": "StudyTube"} for vid in ids]
 
 
 if __name__ == "__main__":
