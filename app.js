@@ -1,312 +1,133 @@
-const API_BASE = ""; // Live backend URL if hosted (e.g. "https://studytube-api.onrender.com")
+const authGate = document.getElementById("authGate");
+const appShell = document.getElementById("appShell");
+const authMsg = document.getElementById("authMsg");
+const feedGrid = document.getElementById("feedGrid");
 
-const defaultVideos = [
-  { id: "HXV3zeQKqGY", title: "SQL Full Course", channel: "StudyHub" },
-  { id: "_uQrJ0TkZlc", title: "Python One Shot", channel: "Code Academy" },
-  { id: "M0mx8S05v60", title: "Digital Logic Design", channel: "CS Lectures" }
-];
+let currentTab = "home";
+let timerInterval = null;
+let remainingSeconds = 0;
 
-const defaultShorts = [
-  { id: "mNBmG24djoY", title: "Focus Short 1" },
-  { id: "IlU-zDU6aQ0", title: "Focus Short 2" },
-  { id: "ukLnPbIffxE", title: "Active Recall Short" },
-  { id: "rfscVS0vtbw", title: "Coding Tip Short" }
-];
+function showApp(email) {
+  if (authGate) authGate.style.display = "none";
+  if (appShell) appShell.style.display = "block";
+  const badge = document.getElementById("userEmailBadge");
+  if (badge) badge.textContent = email || "";
+  loadFeed("study motivation");
+}
 
-let videos = JSON.parse(localStorage.getItem("st_videos") || "null") || defaultVideos;
-let shorts = JSON.parse(localStorage.getItem("st_shorts") || "null") || defaultShorts;
-let subs = JSON.parse(localStorage.getItem("st_subs") || "[]");
-let downloads = JSON.parse(localStorage.getItem("st_downloads") || "[]");
+function showAuth(message = "") {
+  if (appShell) appShell.style.display = "none";
+  if (authGate) authGate.style.display = "block";
+  if (authMsg) authMsg.textContent = message;
+}
 
-let activeVideo = null;
-let shortIdx = 0;
-let remainingSec = 300;
-let timerId = null;
-let isPaused = false;
-let currentView = "home";
-let camStream = null;
+async function submitAuth(endpoint) {
+  const email = document.getElementById("authEmail")?.value.trim() || "";
+  const password = document.getElementById("authPass")?.value || "";
+  authMsg.textContent = "Please wait...";
 
-const videoGrid = document.getElementById("videoGrid");
-const shortsFrame = document.getElementById("shortsFrame");
-const lockScreen = document.getElementById("lockScreen");
-const timerBadge = document.getElementById("timerBadge");
-
-function renderHome(list = videos) {
-  videoGrid.innerHTML = "";
-  list.forEach((v) => {
-    const el = document.createElement("div");
-    el.className = "card";
-    el.innerHTML = `
-      <img class="thumb" src="https://i.ytimg.com/vi/${v.id}/hqdefault.jpg" alt="${v.title}" />
-      <div class="card-body"><h4>${v.title}</h4><p>${v.channel}</p></div>
-    `;
-    el.onclick = () => openWatch(v);
-    videoGrid.appendChild(el);
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ email, password }),
   });
-}
-
-function renderSubs() {
-  const box = document.getElementById("subList");
-  box.innerHTML = subs.length
-    ? subs.map((c) => `<div class="list-item"><span>${c}</span><span>Subscribed</span></div>`).join("")
-    : `<div class="list-item"><span>अभी कोई Subscription नहीं है।</span></div>`;
-}
-
-function renderLibrary() {
-  const box = document.getElementById("libraryList");
-  box.innerHTML = downloads.length
-    ? downloads.map((d) => `<div class="list-item"><span>${d.title}</span><a class="btn-light" href="https://www.youtube.com/watch?v=${d.id}" target="_blank" rel="noopener">Open</a></div>`).join("")
-    : `<div class="list-item"><span>Library खाली है। वीडियो खोलकर Download दबाएँ।</span></div>`;
-}
-
-function openWatch(v) {
-  activeVideo = v;
-  document.getElementById("watchTitle").textContent = v.title;
-  document.getElementById("watchFrame").src = `https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1`;
-  document.getElementById("watchModal").classList.add("show");
-}
-
-function switchView(view) {
-  currentView = view;
-  document.querySelectorAll(".view").forEach((s) => s.classList.remove("active"));
-  document.getElementById(`view-${view}`).classList.add("active");
-  document.querySelectorAll(".side-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
-
-  if (view === "shorts") {
-    if (!shorts.length) shorts = defaultShorts;
-    loadShort();
-    if (!isPaused) startTimer();
+  const data = await res.json().catch(() => ({}));
+  if (res.ok) {
+    authMsg.textContent = "";
+    showApp(data.email);
   } else {
-    stopTimer();
-    shortsFrame.src = "";
+    showAuth(data.error || "Login failed");
   }
-  if (view === "subscriptions") renderSubs();
-  if (view === "library") renderLibrary();
 }
 
-function loadShort() {
-  if (remainingSec <= 0) return lockShorts();
-  lockScreen.classList.remove("show");
-  const s = shorts[shortIdx % shorts.length];
-  document.getElementById("shortsTitle").textContent = s.title;
-  shortsFrame.src = `https://www.youtube-nocookie.com/embed/${s.id}?autoplay=1&mute=1&loop=1&playlist=${s.id}`;
-}
+document.getElementById("loginBtn")?.addEventListener("click", () => submitAuth("/api/login"));
+document.getElementById("signupBtn")?.addEventListener("click", () => submitAuth("/api/signup"));
+document.getElementById("logoutBtn")?.addEventListener("click", async () => {
+  await fetch("/api/logout", { method: "POST", credentials: "include" });
+  showAuth("Logged out");
+});
 
-function updateTimerText() {
-  const h = String(Math.floor(remainingSec / 3600)).padStart(2, "0");
-  const m = String(Math.floor((remainingSec % 3600) / 60)).padStart(2, "0");
-  const s = String(remainingSec % 60).padStart(2, "0");
-  timerBadge.textContent = `Shorts: ${h}:${m}:${s}`;
-  timerBadge.classList.toggle("warn", remainingSec > 0 && remainingSec <= 30);
-}
+document.querySelectorAll(".nav-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    currentTab = btn.dataset.tab || "home";
+    const q = document.getElementById("searchInput")?.value.trim() || "study";
+    loadFeed(q);
+  });
+});
 
-function startTimer() {
-  stopTimer();
-  isPaused = false;
-  document.getElementById("pauseTimerBtn").textContent = "Pause";
-  if (remainingSec <= 0) return lockShorts();
-  timerId = setInterval(() => {
-    remainingSec -= 1;
-    updateTimerText();
-    if (remainingSec <= 0) {
-      stopTimer();
-      lockShorts();
-    }
-  }, 1000);
-}
-
-function stopTimer() {
-  if (timerId) clearInterval(timerId);
-  timerId = null;
-}
-
-function lockShorts() {
-  shortsFrame.src = "";
-  lockScreen.classList.add("show");
-}
-
-async function fetchSearch(endpoint, q) {
-  const res = await fetch(`${API_BASE}${endpoint}?q=${encodeURIComponent(q)}`);
-  if (!res.ok) throw new Error("server");
-  const data = await res.json();
-  return Array.isArray(data.items) ? data.items : [];
-}
-
-async function doMainSearch() {
-  const q = document.getElementById("searchInput").value.trim();
-  if (currentView === "shorts") {
-    document.getElementById("shortSearchInput").value = q;
-    return doShortsSearch();
+async function loadFeed(query) {
+  if (!feedGrid) return;
+  const endpoint = currentTab === "shorts" ? "/api/shorts" : "/api/search";
+  const res = await fetch(`${endpoint}?q=${encodeURIComponent(query)}`, {
+    credentials: "include",
+  });
+  if (res.status === 401) {
+    showAuth("Please login first");
+    return;
   }
-  switchView("home");
-  if (!q) return renderHome(videos);
-
-  try {
-    const items = await fetchSearch("/api/search", q);
-    if (items.length) return renderHome(items);
-  } catch (_) {}
-  renderHome(videos.filter((v) => v.title.toLowerCase().includes(q.toLowerCase())));
+  const data = await res.json().catch(() => ({ items: [] }));
+  const items = data.items || [];
+  if (!items.length) {
+    feedGrid.innerHTML = "<p>No videos found.</p>";
+    return;
+  }
+  feedGrid.innerHTML = items
+    .map(
+      (v) => `
+      <div style="border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;">
+        <iframe width="100%" height="170" src="https://www.youtube.com/embed/${v.id}" title="${v.title}" frameborder="0" allowfullscreen></iframe>
+        <div style="padding:10px;">
+          <div style="font-weight:600;font-size:14px;">${v.title}</div>
+          <div style="color:#64748b;font-size:12px;margin-top:4px;">${v.channel}</div>
+        </div>
+      </div>`
+    )
+    .join("");
 }
 
-async function doShortsSearch() {
-  const q = document.getElementById("shortSearchInput").value.trim() || "study shorts";
-  switchView("shorts");
-  try {
-    const items = await fetchSearch("/api/shorts", q);
-    if (items.length) {
-      shorts = items;
-      shortIdx = 0;
-      loadShort();
+document.getElementById("searchBtn")?.addEventListener("click", () => {
+  const q = document.getElementById("searchInput")?.value.trim() || "study";
+  loadFeed(q);
+});
+
+function formatHMS(sec) {
+  const h = String(Math.floor(sec / 3600)).padStart(2, "0");
+  const m = String(Math.floor((sec % 3600) / 60)).padStart(2, "0");
+  const s = String(sec % 60).padStart(2, "0");
+  return `${h}:${m}:${s}`;
+}
+
+document.getElementById("startTimerBtn")?.addEventListener("click", () => {
+  const h = parseInt(document.getElementById("timerHours")?.value || "0", 10) || 0;
+  const m = parseInt(document.getElementById("timerMinutes")?.value || "0", 10) || 0;
+  const s = parseInt(document.getElementById("timerSeconds")?.value || "0", 10) || 0;
+  remainingSeconds = Math.max(0, h * 3600 + m * 60 + s);
+
+  clearInterval(timerInterval);
+  const display = document.getElementById("timerDisplay");
+  if (display) display.textContent = formatHMS(remainingSeconds);
+
+  timerInterval = setInterval(() => {
+    if (remainingSeconds <= 0) {
+      clearInterval(timerInterval);
       return;
     }
-  } catch (_) {}
-  loadShort();
-}
-
-document.querySelectorAll(".side-btn").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
-document.getElementById("searchBtn").addEventListener("click", doMainSearch);
-document.getElementById("searchInput").addEventListener("keydown", (e) => e.key === "Enter" && doMainSearch());
-document.getElementById("shortSearchBtn").addEventListener("click", doShortsSearch);
-document.getElementById("shortSearchInput").addEventListener("keydown", (e) => e.key === "Enter" && doShortsSearch());
-
-document.getElementById("setTimerBtn").addEventListener("click", () => {
-  const h = Math.max(0, parseInt(document.getElementById("timerHr").value, 10) || 0);
-  const m = Math.max(0, parseInt(document.getElementById("timerMin").value, 10) || 0);
-  const s = Math.min(59, Math.max(0, parseInt(document.getElementById("timerSec").value, 10) || 0));
-  remainingSec = h * 3600 + m * 60 + s;
-  updateTimerText();
-  lockScreen.classList.remove("show");
-  if (currentView === "shorts") {
-    loadShort();
-    startTimer();
-  }
+    remainingSeconds -= 1;
+    if (display) display.textContent = formatHMS(remainingSeconds);
+  }, 1000);
 });
 
-document.getElementById("pauseTimerBtn").addEventListener("click", () => {
-  if (!isPaused) {
-    stopTimer();
-    isPaused = true;
-    document.getElementById("pauseTimerBtn").textContent = "Resume";
+document.getElementById("stopTimerBtn")?.addEventListener("click", () => {
+  clearInterval(timerInterval);
+});
+
+(async function boot() {
+  const res = await fetch("/api/me", { credentials: "include" });
+  if (res.ok) {
+    const data = await res.json();
+    showApp(data.email);
   } else {
-    startTimer();
+    showAuth("");
   }
-});
-
-document.getElementById("resetTimerBtn").addEventListener("click", () => document.getElementById("setTimerBtn").click());
-document.getElementById("goHomeBtn").addEventListener("click", () => switchView("home"));
-document.getElementById("prevShort").addEventListener("click", () => { shortIdx = (shortIdx - 1 + shorts.length) % shorts.length; loadShort(); });
-document.getElementById("nextShort").addEventListener("click", () => { shortIdx = (shortIdx + 1) % shorts.length; loadShort(); });
-
-document.getElementById("closeWatch").addEventListener("click", () => {
-  document.getElementById("watchModal").classList.remove("show");
-  document.getElementById("watchFrame").src = "";
-});
-
-document.getElementById("subChannelBtn").addEventListener("click", () => {
-  if (activeVideo && !subs.includes(activeVideo.channel)) {
-    subs.push(activeVideo.channel);
-    localStorage.setItem("st_subs", JSON.stringify(subs));
-  }
-});
-
-document.getElementById("downloadBtn").addEventListener("click", () => {
-  if (!activeVideo) return;
-  downloads.unshift(activeVideo);
-  localStorage.setItem("st_downloads", JSON.stringify(downloads));
-  window.open(`https://www.youtube.com/watch?v=${activeVideo.id}`, "_blank", "noopener");
-});
-
-document.getElementById("openUploadBtn").addEventListener("click", () => document.getElementById("uploadModal").classList.add("show"));
-document.getElementById("closeUpload").addEventListener("click", () => document.getElementById("uploadModal").classList.remove("show"));
-
-document.getElementById("uploadForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const title = document.getElementById("upTitle").value.trim();
-  const channel = document.getElementById("upChannel").value.trim();
-  const type = document.getElementById("upType").value;
-  const item = { id: "HXV3zeQKqGY", title, channel };
-  if (type === "short") {
-    shorts.unshift(item);
-    localStorage.setItem("st_shorts", JSON.stringify(shorts));
-  } else {
-    videos.unshift(item);
-    localStorage.setItem("st_videos", JSON.stringify(videos));
-    renderHome(videos);
-  }
-  e.target.reset();
-  document.getElementById("uploadModal").classList.remove("show");
-});
-
-document.getElementById("openLiveBtn").addEventListener("click", () => document.getElementById("liveModal").classList.add("show"));
-document.getElementById("closeLive").addEventListener("click", () => {
-  document.getElementById("liveModal").classList.remove("show");
-  if (camStream) camStream.getTracks().forEach((t) => t.stop());
-});
-
-document.getElementById("startCamBtn").addEventListener("click", async () => {
-  camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-  document.getElementById("livePreview").srcObject = camStream;
-});
-
-document.getElementById("stopCamBtn").addEventListener("click", () => {
-  if (camStream) camStream.getTracks().forEach((t) => t.stop());
-});
-
-// PWA INSTALL LOGIC (Android + iPhone)
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
-  });
-}
-
-let deferredPrompt = null;
-const banner = document.getElementById("installBanner");
-const bannerInstallBtn = document.getElementById("bannerInstallBtn");
-const dismissBannerBtn = document.getElementById("dismissBannerBtn");
-const installMsg = document.getElementById("installMsg");
-const navInstallBtn = document.getElementById("navInstallBtn");
-
-const isStandalone =
-  window.matchMedia("(display-mode: standalone)").matches ||
-  window.navigator.standalone === true;
-const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-
-if (!isStandalone && isIOS && banner) {
-  installMsg.textContent = "iPhone में: Share (↑) → Add to Home Screen दबाएँ";
-  bannerInstallBtn.style.display = "none";
-  banner.style.display = "flex";
-}
-
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
-  deferredPrompt = e;
-  if (!isStandalone && banner) {
-    installMsg.textContent = "StudyTube अपने फ़ोन में इंस्टॉल करें";
-    bannerInstallBtn.style.display = "inline-block";
-    banner.style.display = "flex";
-  }
-  if (navInstallBtn) navInstallBtn.style.display = "inline-block";
-});
-
-async function triggerInstall() {
-  if (!deferredPrompt) return;
-  deferredPrompt.prompt();
-  await deferredPrompt.userChoice;
-  deferredPrompt = null;
-  if (banner) banner.style.display = "none";
-  if (navInstallBtn) navInstallBtn.style.display = "none";
-}
-
-bannerInstallBtn?.addEventListener("click", triggerInstall);
-navInstallBtn?.addEventListener("click", triggerInstall);
-dismissBannerBtn?.addEventListener("click", () => {
-  if (banner) banner.style.display = "none";
-});
-
-window.addEventListener("appinstalled", () => {
-  if (banner) banner.style.display = "none";
-  if (navInstallBtn) navInstallBtn.style.display = "none";
-});
-
-renderHome(videos);
-updateTimerText();
+})();
