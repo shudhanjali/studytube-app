@@ -12,7 +12,6 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- LOGIN / SIGNUP GATE -->
   <div id="authGate" style="max-width:420px;margin:48px auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;font-family:sans-serif;background:#fff;">
     <h2 style="margin:0 0 12px;color:#2563EB;">StudyTube Login</h2>
     <input id="authEmail" type="email" placeholder="Email" style="width:100%;padding:10px;margin-bottom:10px;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;" />
@@ -24,43 +23,33 @@
     <p id="authMsg" style="color:#dc2626;margin-top:10px;min-height:20px;"></p>
   </div>
 
-  <!-- MAIN APP -->
   <div id="appShell" style="display:none;font-family:sans-serif;">
     <header style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:12px 16px;background:#2563EB;color:#fff;">
       <div style="display:flex;align-items:center;gap:8px;">
         <span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:6px;background:#fff;color:#2563EB;font-weight:700;">▶</span>
         <strong style="font-size:18px;">StudyTube</strong>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span id="studyBadge" style="font-size:12px;background:rgba(255,255,255,0.18);padding:4px 8px;border-radius:999px;">Studied: 00:00:00</span>
         <span id="userEmailBadge" style="font-size:13px;"></span>
         <button id="logoutBtn" type="button" style="padding:6px 10px;border:0;border-radius:6px;cursor:pointer;">Logout</button>
       </div>
     </header>
 
     <main style="max-width:1040px;margin:16px auto;padding:0 16px;">
-      <!-- Search Bar -->
       <div style="display:flex;gap:8px;margin-bottom:12px;">
         <input id="searchInput" type="text" placeholder="Search videos & shorts..." style="flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
         <button id="searchBtn" type="button" style="padding:10px 16px;background:#2563EB;color:#fff;border:0;border-radius:8px;cursor:pointer;">Search</button>
       </div>
 
-      <!-- YouTube-style Nav Tabs with Icons -->
       <nav style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;">
-        <button type="button" data-tab="home" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;">
-          <span>🏠</span><span>Home</span>
-        </button>
-        <button type="button" data-tab="shorts" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;">
-          <span>⚡</span><span>Shorts</span>
-        </button>
-        <button type="button" data-tab="subscriptions" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;">
-          <span>📺</span><span>Subscriptions</span>
-        </button>
-        <button type="button" data-tab="library" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;">
-          <span>📚</span><span>Library</span>
-        </button>
+        <button type="button" data-tab="home" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🏠</span><span>Home</span></button>
+        <button type="button" data-tab="shorts" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>⚡</span><span>Shorts</span></button>
+        <button type="button" data-tab="subscriptions" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📺</span><span>Subscriptions</span></button>
+        <button type="button" data-tab="library" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📚</span><span>Library</span></button>
+        <button type="button" data-tab="history" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🕒</span><span>History</span></button>
       </nav>
 
-      <!-- Shorts Custom Timer (Hours, Minutes, Seconds) -->
       <section style="padding:14px;border:1px solid #e5e7eb;border-radius:10px;margin-bottom:16px;background:#f8fafc;">
         <strong>Shorts Timer (HH:MM:SS):</strong>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">
@@ -68,12 +57,12 @@
           <input id="timerMinutes" type="number" min="0" max="59" placeholder="MM" style="width:72px;padding:8px;" />
           <input id="timerSeconds" type="number" min="0" max="59" placeholder="SS" style="width:72px;padding:8px;" />
           <button id="startTimerBtn" type="button" style="padding:8px 14px;background:#2563EB;color:#fff;border:0;border-radius:8px;cursor:pointer;">Start</button>
-          <button id="stopTimerBtn" type="button" style="padding:8px 14px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;cursor:pointer;">Stop</button>
+          <button id="pauseTimerBtn" type="button" style="padding:8px 14px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;cursor:pointer;">Pause</button>
+          <button id="resetTimerBtn" type="button" style="padding:8px 14px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;cursor:pointer;">Reset</button>
           <span id="timerDisplay" style="font-weight:bold;font-size:18px;margin-left:6px;">00:00:00</span>
         </div>
       </section>
 
-      <!-- Results Grid -->
       <section id="feedGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;"></section>
     </main>
   </div>
