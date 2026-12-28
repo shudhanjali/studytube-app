@@ -32,24 +32,45 @@
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <span id="studyBadge" style="font-size:12px;background:rgba(255,255,255,0.18);padding:4px 8px;border-radius:999px;">Studied: 00:00:00</span>
         <span id="userEmailBadge" style="font-size:13px;"></span>
+        <button id="privacyBtn" type="button" style="padding:6px 10px;border:0;border-radius:6px;cursor:pointer;">Privacy</button>
         <button id="logoutBtn" type="button" style="padding:6px 10px;border:0;border-radius:6px;cursor:pointer;">Logout</button>
       </div>
     </header>
 
     <main style="max-width:1040px;margin:16px auto;padding:0 16px;">
-      <div style="display:flex;gap:8px;margin-bottom:12px;">
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
         <input id="searchInput" type="text" placeholder="Search videos & shorts..." style="flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
         <button id="searchBtn" type="button" style="padding:10px 16px;background:#2563EB;color:#fff;border:0;border-radius:8px;cursor:pointer;">Search</button>
       </div>
 
+      <!-- Study Categories -->
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+        <button type="button" class="cat-btn" data-q="Computer Science lecture" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">CS</button>
+        <button type="button" class="cat-btn" data-q="DBMS tutorial" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">DBMS</button>
+        <button type="button" class="cat-btn" data-q="DSA full course" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">DSA</button>
+        <button type="button" class="cat-btn" data-q="Mathematics lecture" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">Maths</button>
+        <button type="button" class="cat-btn" data-q="Science lecture" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">Science</button>
+      </div>
+
+      <!-- Nav Tabs -->
       <nav style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;">
-        <button type="button" data-tab="home" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🏠</span><span>Home</span></button>
-        <button type="button" data-tab="shorts" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>⚡</span><span>Shorts</span></button>
-        <button type="button" data-tab="subscriptions" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📺</span><span>Subscriptions</span></button>
-        <button type="button" data-tab="library" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📚</span><span>Library</span></button>
-        <button type="button" data-tab="history" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🕒</span><span>History</span></button>
+        <button type="button" data-tab="home" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🏠</span><span>Home</span></button>
+        <button type="button" data-tab="shorts" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>⚡</span><span>Shorts</span></button>
+        <button type="button" data-tab="subscriptions" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📺</span><span>Subscriptions</span></button>
+        <button type="button" data-tab="library" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📚</span><span>Library</span></button>
+        <button type="button" data-tab="notes" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📝</span><span>Notes</span></button>
+        <button type="button" data-tab="quiz" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🧠</span><span>Quiz</span></button>
+        <button type="button" data-tab="progress" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📊</span><span>Progress</span></button>
+        <button type="button" data-tab="history" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🕒</span><span>History</span></button>
       </nav>
 
+      <!-- Continue Watching Banner -->
+      <div id="continueBanner" style="display:none;padding:10px 14px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:8px;margin-bottom:14px;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span id="continueText" style="font-size:13px;"></span>
+        <button id="continueBtn" type="button" style="padding:6px 12px;background:#2563EB;color:#fff;border:0;border-radius:6px;cursor:pointer;">Continue Watching</button>
+      </div>
+
+      <!-- Shorts Custom Timer -->
       <section style="padding:14px;border:1px solid #e5e7eb;border-radius:10px;margin-bottom:16px;background:#f8fafc;">
         <strong>Shorts Timer (HH:MM:SS):</strong>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">
