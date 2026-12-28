@@ -3,91 +3,219 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>StudyTube — Study Platform</title>
-  <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#2563EB" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-title" content="StudyTube" />
-  <link rel="apple-touch-icon" href="icon-192.svg" />
-  <link rel="stylesheet" href="style.css" />
+  <title>StudyTube - AI Study Tutor</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: Arial, sans-serif;
+      background: #f5efe6;
+      color: #2b241d;
+    }
+    .app {
+      max-width: 820px;
+      margin: 0 auto;
+      background: #fffaf2;
+      border: 1px solid #dfd3c3;
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .timer-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      padding-bottom: 16px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid #e6dccd;
+    }
+    .timer-bar input {
+      width: 64px;
+      padding: 7px;
+      border: 1px solid #cbbda9;
+      border-radius: 6px;
+      background: #fff;
+    }
+    button {
+      padding: 8px 14px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      background: #2563eb;
+      color: #fff;
+      font-weight: 600;
+    }
+    button.secondary {
+      background: #e7ddd0;
+      color: #2b241d;
+    }
+    .display {
+      font-weight: 700;
+      margin-left: 6px;
+      font-size: 16px;
+    }
+    h2 { margin: 0 0 10px; font-size: 20px; }
+    .prompt-input {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid #cbbda9;
+      border-radius: 8px;
+      background: #fff;
+      margin-bottom: 12px;
+      font-size: 15px;
+    }
+    .output {
+      margin-top: 16px;
+      padding: 14px;
+      background: #ffffff;
+      border: 1px solid #e6dccd;
+      border-radius: 8px;
+      line-height: 1.55;
+    }
+    .feedback {
+      margin-top: 12px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .note {
+      display: block;
+      margin-top: 8px;
+      color: #6b5e50;
+      font-size: 13px;
+    }
+  </style>
 </head>
 <body>
-  <div id="authGate" style="max-width:420px;margin:48px auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;font-family:sans-serif;background:#fff;">
-    <h2 style="margin:0 0 12px;color:#2563EB;">StudyTube Login</h2>
-    <input id="authEmail" type="email" placeholder="Email" style="width:100%;padding:10px;margin-bottom:10px;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;" />
-    <input id="authPass" type="password" placeholder="Password (6+ chars)" style="width:100%;padding:10px;margin-bottom:12px;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;" />
-    <div style="display:flex;gap:8px;">
-      <button id="loginBtn" type="button" style="flex:1;padding:10px 14px;background:#2563EB;color:#fff;border:0;border-radius:8px;cursor:pointer;">Login</button>
-      <button id="signupBtn" type="button" style="flex:1;padding:10px 14px;border:1px solid #2563EB;color:#2563EB;background:#fff;border-radius:8px;cursor:pointer;">Sign Up</button>
+  <div class="app">
+    <div class="timer-bar">
+      <strong>Shorts Timer (HH:MM:SS):</strong>
+      <input id="hh" type="number" min="0" placeholder="HH" />
+      <input id="mm" type="number" min="0" max="59" placeholder="MM" />
+      <input id="ss" type="number" min="0" max="59" placeholder="SS" />
+      <button type="button" onclick="startTimer()">Start</button>
+      <button type="button" class="secondary" onclick="pauseTimer()">Pause</button>
+      <button type="button" class="secondary" onclick="resetTimer()">Reset</button>
+      <span id="timerDisplay" class="display">00:00:00</span>
     </div>
-    <p id="authMsg" style="color:#dc2626;margin-top:10px;min-height:20px;"></p>
+
+    <h2>AI Study Tutor (Verification Mode)</h2>
+    <input id="tutorInput" class="prompt-input" type="text" placeholder="जैसे: dsa means" />
+    <button type="button" onclick="generateStudyPlan()">Generate Study Plan</button>
+
+    <div id="tutorOutput" class="output">यहाँ आपका जवाब दिखेगा।</div>
+
+    <div class="feedback">
+      <button type="button" class="secondary" onclick="markFeedback('Helpful ✓')">Helpful ✓</button>
+      <button type="button" class="secondary" onclick="markFeedback('Needs Verification ⚠')">Needs Verification ⚠</button>
+      <span id="feedbackStatus" class="note"></span>
+    </div>
   </div>
 
-  <div id="appShell" style="display:none;font-family:sans-serif;">
-    <header style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:12px 16px;background:#2563EB;color:#fff;">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:6px;background:#fff;color:#2563EB;font-weight:700;">▶</span>
-        <strong style="font-size:18px;">StudyTube</strong>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span id="studyBadge" style="font-size:12px;background:rgba(255,255,255,0.18);padding:4px 8px;border-radius:999px;">Studied: 00:00:00</span>
-        <span id="userEmailBadge" style="font-size:13px;"></span>
-        <button id="privacyBtn" type="button" style="padding:6px 10px;border:0;border-radius:6px;cursor:pointer;">Privacy</button>
-        <button id="logoutBtn" type="button" style="padding:6px 10px;border:0;border-radius:6px;cursor:pointer;">Logout</button>
-      </div>
-    </header>
+  <script>
+    let timerId = null;
+    let remainingSec = 0;
 
-    <main style="max-width:1040px;margin:16px auto;padding:0 16px;">
-      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-        <input id="searchInput" type="text" placeholder="कोई भी study टॉपिक सर्च करें (1 2 3 kids, GK, Maths, Science, Coding)..." style="flex:1;min-width:220px;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
-        <button id="searchBtn" type="button" style="padding:10px 16px;background:#2563EB;color:#fff;border:0;border-radius:8px;cursor:pointer;">Search</button>
-      </div>
+    function renderTimer() {
+      const h = String(Math.floor(remainingSec / 3600)).padStart(2, "0");
+      const m = String(Math.floor((remainingSec % 3600) / 60)).padStart(2, "0");
+      const s = String(remainingSec % 60).padStart(2, "0");
+      document.getElementById("timerDisplay").textContent = `${h}:${m}:${s}`;
+    }
 
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
-        <button type="button" class="cat-btn" data-q="1 2 3 kids learning" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">Kids (1-2-3)</button>
-        <button type="button" class="cat-btn" data-q="school class study" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">School</button>
-        <button type="button" class="cat-btn" data-q="GK exam preparation" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">GK & Exams</button>
-        <button type="button" class="cat-btn" data-q="English grammar learning" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">Languages</button>
-        <button type="button" class="cat-btn" data-q="science maths explanation" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">Science & Maths</button>
-        <button type="button" class="cat-btn" data-q="computer programming tutorial" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">Tech & Coding</button>
-      </div>
+    function startTimer() {
+      if (timerId) return;
+      if (remainingSec <= 0) {
+        const h = Number(document.getElementById("hh").value || 0);
+        const m = Number(document.getElementById("mm").value || 0);
+        const s = Number(document.getElementById("ss").value || 0);
+        remainingSec = Math.max(0, h * 3600 + m * 60 + s);
+      }
+      renderTimer();
+      timerId = setInterval(() => {
+        if (remainingSec <= 0) {
+          pauseTimer();
+          return;
+        }
+        remainingSec--;
+        renderTimer();
+      }, 1000);
+    }
 
-      <nav style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;">
-        <button type="button" data-tab="home" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🏠</span><span>Home</span></button>
-        <button type="button" data-tab="shorts" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>⚡</span><span>Shorts</span></button>
-        <button type="button" data-tab="subscriptions" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📺</span><span>Subs</span></button>
-        <button type="button" data-tab="library" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📚</span><span>Bookmarks</span></button>
-        <button type="button" data-tab="notes" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📝</span><span>Notes</span></button>
-        <button type="button" data-tab="quiz" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🧠</span><span>Quiz</span></button>
-        <button type="button" data-tab="progress" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📊</span><span>Progress</span></button>
-        <button type="button" data-tab="tutor" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🤖</span><span>AI Tutor</span></button>
-        <button type="button" data-tab="community" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>👥</span><span>Community</span></button>
-        <button type="button" data-tab="dashboard" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🛡️</span><span>My Panel</span></button>
-        <button type="button" data-tab="history" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🕒</span><span>History</span></button>
-      </nav>
+    function pauseTimer() {
+      clearInterval(timerId);
+      timerId = null;
+    }
 
-      <div id="continueBanner" style="display:none;padding:10px 14px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:8px;margin-bottom:14px;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span id="continueText" style="font-size:13px;"></span>
-        <button id="continueBtn" type="button" style="padding:6px 12px;background:#2563EB;color:#fff;border:0;border-radius:6px;cursor:pointer;">Continue Watching</button>
-      </div>
+    function resetTimer() {
+      pauseTimer();
+      remainingSec = 0;
+      renderTimer();
+    }
 
-      <section style="padding:14px;border:1px solid #e5e7eb;border-radius:10px;margin-bottom:16px;background:#f8fafc;">
-        <strong>Shorts Timer (HH:MM:SS):</strong>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">
-          <input id="timerHours" type="number" min="0" placeholder="HH" style="width:72px;padding:8px;" />
-          <input id="timerMinutes" type="number" min="0" max="59" placeholder="MM" style="width:72px;padding:8px;" />
-          <input id="timerSeconds" type="number" min="0" max="59" placeholder="SS" style="width:72px;padding:8px;" />
-          <button id="startTimerBtn" type="button" style="padding:8px 14px;background:#2563EB;color:#fff;border:0;border-radius:8px;cursor:pointer;">Start</button>
-          <button id="pauseTimerBtn" type="button" style="padding:8px 14px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;cursor:pointer;">Pause</button>
-          <button id="resetTimerBtn" type="button" style="padding:8px 14px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;cursor:pointer;">Reset</button>
-          <span id="timerDisplay" style="font-weight:bold;font-size:18px;margin-left:6px;">00:00:00</span>
-        </div>
-      </section>
+    const knowledgeBase = {
+      dsa: "DSA का मतलब Data Structures and Algorithms है — डेटा को सही तरीके से रखने (Array, Linked List, Stack, Queue, Tree, Graph) और कम समय में हल निकालने (Sorting, Searching, DP) के तरीके।",
+      sql: "SQL का मतलब Structured Query Language है — डेटाबेस से डेटा डालने, पढ़ने, अपडेट करने और डिलीट करने की भाषा।",
+      dbms: "DBMS का मतलब Database Management System है — डेटा को सुरक्षित रखने और मैनेज करने का सॉफ़्टवेयर।",
+      os: "OS का मतलब Operating System है — हार्डवेयर और यूज़र/ऐप्स के बीच का पुल (जैसे Windows, Linux)।",
+      cn: "CN का मतलब Computer Networks है — कंप्यूटरों को जोड़कर डेटा भेजने-लेने का सिस्टम।"
+    };
 
-      <section id="feedGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;"></section>
-    </main>
-  </div>
+    function escapeHtml(str) {
+      return String(str)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
 
-  <script src="app.js"></script>
+    async function generateStudyPlan() {
+      const topic = document.getElementById("tutorInput").value.trim();
+      const out = document.getElementById("tutorOutput");
+
+      if (!topic) {
+        out.innerHTML = "पहले कोई टॉपिक या सवाल लिखो।";
+        return;
+      }
+
+      out.innerHTML = "जवाब तैयार हो रहा है...";
+      const lower = topic.toLowerCase();
+
+      try {
+        const res = await fetch("/api/study-plan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ topic })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.answer) {
+            out.innerHTML = `
+              <div><strong>सीधा जवाब:</strong> ${escapeHtml(data.answer)}</div>
+              <div style="margin-top:6px;"><strong>Study Plan:</strong> ${escapeHtml(data.plan || "1) Basics पढ़ें  2) Lecture देखें  3) MCQs हल करें")}</div>
+              <span class="note">कृपया textbook/syllabus से verify करें।</span>
+            `;
+            return;
+          }
+        }
+      } catch (_) {}
+
+      const key = Object.keys(knowledgeBase).find(k => lower.includes(k));
+      const directAnswer = key
+        ? knowledgeBase[key]
+        : `"${topic}" का सीधा जवाब अभी backend API से नहीं मिला।`;
+
+      out.innerHTML = `
+        <div><strong>सीधा जवाब:</strong> ${escapeHtml(directAnswer)}</div>
+        <div style="margin-top:6px;"><strong>Study Plan:</strong> 1) Basics/Notes पढ़ें  2) 1 छोटा Lecture देखें  3) 5–10 MCQs हल करें</div>
+        <span class="note">कृपया textbook/syllabus से verify करें।</span>
+      `;
+    }
+
+    function markFeedback(label) {
+      document.getElementById("feedbackStatus").textContent = `Feedback saved: ${label}`;
+    }
+  </script>
 </body>
 </html>
