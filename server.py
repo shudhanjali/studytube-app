@@ -15,6 +15,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 DB_PATH = os.environ.get("DB_PATH", "studytube.db")
 SECRET = os.environ.get("AUTH_SECRET", "studytube-dev-secret-change-me").encode("utf-8")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 SESSION_TTL = 60 * 60 * 24 * 7
 
 BLOCKED_WORDS = (
@@ -23,6 +24,14 @@ BLOCKED_WORDS = (
     "gaming", "gameplay", "bgmi", "free fire", "minecraft", "vlog", "reaction",
     "tiktok", "web series", "serial", "kapil", "shayari", "item song"
 )
+
+STUDY_DEFINITIONS = {
+    "dsa": "DSA (Data Structures and Algorithms) का मतलब है डेटा को सही तरीके से store करने (Array, Linked List, Stack, Queue, Tree, Graph) और तेज़/सही तरीके से process करने (Sorting, Searching, DP) की तकनीक।",
+    "dbms": "DBMS (Database Management System) ऐसा सॉफ़्टवेयर है जिससे डेटा को tables में सुरक्षित store, query (SQL), update और manage किया जाता है।",
+    "sql": "SQL (Structured Query Language) relational database से डेटा निकालने, डालने, बदलने और जोड़ने (JOIN) की भाषा है।",
+    "os": "Operating System (OS) यूज़र और हार्डवेयर के बीच का bridge है—जो CPU scheduling, memory, files और processes संभालता है।",
+    "oops": "OOPs (Object-Oriented Programming) कोड को Class, Object, Encapsulation, Inheritance और Polymorphism में बाँटने का तरीका है।",
+}
 
 
 def backup_db_if_exists():
@@ -96,6 +105,51 @@ def is_study_safe(text):
     return not any(word in low for word in BLOCKED_WORDS)
 
 
+def generate_tutor_answer(prompt):
+    low = prompt.lower()
+    if GEMINI_API_KEY:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={urllib.parse.quote(GEMINI_API_KEY)}"
+            payload = {
+                "contents": [{
+                    "parts": [{
+                        "text": f"You are a concise study tutor for students. Explain clearly in Hindi/English mix with examples and verify note: {prompt}"
+                    }]
+                }]
+            }
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            text = (
+                data.get("candidates", [{}])[0]
+                .get("content", {})
+                .get("parts", [{}])[0]
+                .get("text", "")
+                .strip()
+            )
+            if text:
+                return text, "gemini"
+        except Exception:
+            pass
+
+    for key, desc in STUDY_DEFINITIONS.items():
+        if re.search(rf"\b{re.escape(key)}\b", low):
+            return f"{desc}\n\nStudy Plan: 1) परिभाषा और उदाहरण लिखें 2) 5–10 MCQs हल करें 3) Syllabus/Textbook से verify करें।", "built-in"
+
+    return (
+        f'"{prompt}" का सीधा अर्थ और तैयारी का तरीका:\n'
+        f"1) पहले topic की core definition और 1–2 उदाहरण समझें।\n"
+        f"2) अपने Notes में key points लिखें।\n"
+        f"3) पुराने exam/MCQ सवाल हल करें और textbook से verify करें।\n"
+        f"(लाइव AI उत्तर के लिए Render में GEMINI_API_KEY सेट करें।)"
+    ), "built-in"
+
+
 class Handler(SimpleHTTPRequestHandler):
     def send_json(self, status, payload, extra_headers=None):
         body = json.dumps(payload).encode("utf-8")
@@ -132,7 +186,7 @@ class Handler(SimpleHTTPRequestHandler):
         path = parsed.path
 
         if path == "/api/health":
-            return self.send_json(200, {"ok": True, "backup_exists": os.path.exists(f"{DB_PATH}.bak")})
+            return self.send_json(200, {"ok": True, "backup_exists": os.path.exists(f"{DB_PATH}.bak"), "ai_live": bool(GEMINI_API_KEY)})
 
         if path == "/api/me":
             user = get_session_user(self.headers)
@@ -271,6 +325,15 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception:
             return self.send_json(400, {"error": "Invalid JSON"})
 
+        if path == "/api/ai-tutor":
+            prompt = (data.get("prompt") or "").strip()[:500]
+            if not prompt:
+                return self.send_json(400, {"error": "सवाल लिखें।"})
+            if not is_study_safe(prompt):
+                return self.send_json(200, {"blocked": True, "reply": "StudyTube AI Tutor केवल पढ़ाई से जुड़े सवालों का उत्तर देता है।"})
+            reply, mode = generate_tutor_answer(prompt)
+            return self.send_json(200, {"reply": reply, "mode": mode})
+
         conn = sqlite3.connect(DB_PATH)
         if path == "/api/subscriptions":
             name = (data.get("name") or "").strip()[:80]
@@ -323,7 +386,7 @@ class Handler(SimpleHTTPRequestHandler):
             conn.execute("INSERT INTO ai_feedback (email, prompt, rating, created_at) VALUES (?, ?, ?, ?)", (user, prompt, rating, int(time.time())))
             conn.commit()
             conn.close()
-            return self.send_json(200, {"ok": True})
+            return self.send_json(200, {"ok": True, "rating": rating})
 
         if path == "/api/community":
             subj = (data.get("subject") or "General Study").strip()[:60]
