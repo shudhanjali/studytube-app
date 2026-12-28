@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- LOGIN / SIGNUP GATE (बिना लॉगिन के ऐप नहीं खुलेगा) -->
+  <!-- LOGIN / SIGNUP GATE -->
   <div id="authGate" style="max-width:420px;margin:48px auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;font-family:sans-serif;background:#fff;">
     <h2 style="margin:0 0 12px;color:#2563EB;">StudyTube Login</h2>
     <input id="authEmail" type="email" placeholder="Email" style="width:100%;padding:10px;margin-bottom:10px;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;" />
@@ -24,15 +24,12 @@
     <p id="authMsg" style="color:#dc2626;margin-top:10px;min-height:20px;"></p>
   </div>
 
-  <!-- MAIN APP (लॉगिन के बाद खुलेगा) -->
+  <!-- MAIN APP -->
   <div id="appShell" style="display:none;font-family:sans-serif;">
     <header style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:12px 16px;background:#2563EB;color:#fff;">
-      <strong style="font-size:18px;">StudyTube</strong>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" data-tab="home" class="nav-btn">Home</button>
-        <button type="button" data-tab="shorts" class="nav-btn">Shorts</button>
-        <button type="button" data-tab="subscriptions" class="nav-btn">Subscriptions</button>
-        <button type="button" data-tab="library" class="nav-btn">Library</button>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:6px;background:#fff;color:#2563EB;font-weight:700;">▶</span>
+        <strong style="font-size:18px;">StudyTube</strong>
       </div>
       <div style="display:flex;align-items:center;gap:8px;">
         <span id="userEmailBadge" style="font-size:13px;"></span>
@@ -42,10 +39,26 @@
 
     <main style="max-width:1040px;margin:16px auto;padding:0 16px;">
       <!-- Search Bar -->
-      <div style="display:flex;gap:8px;margin-bottom:16px;">
-        <input id="searchInput" type="text" placeholder="Search study videos..." style="flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <input id="searchInput" type="text" placeholder="Search videos & shorts..." style="flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
         <button id="searchBtn" type="button" style="padding:10px 16px;background:#2563EB;color:#fff;border:0;border-radius:8px;cursor:pointer;">Search</button>
       </div>
+
+      <!-- YouTube-style Nav Tabs with Icons -->
+      <nav style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;">
+        <button type="button" data-tab="home" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;">
+          <span>🏠</span><span>Home</span>
+        </button>
+        <button type="button" data-tab="shorts" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;">
+          <span>⚡</span><span>Shorts</span>
+        </button>
+        <button type="button" data-tab="subscriptions" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;">
+          <span>📺</span><span>Subscriptions</span>
+        </button>
+        <button type="button" data-tab="library" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;">
+          <span>📚</span><span>Library</span>
+        </button>
+      </nav>
 
       <!-- Shorts Custom Timer (Hours, Minutes, Seconds) -->
       <section style="padding:14px;border:1px solid #e5e7eb;border-radius:10px;margin-bottom:16px;background:#f8fafc;">
