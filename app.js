@@ -9,17 +9,37 @@ let remainingSeconds = 0;
 let studiedDelta = 0;
 let totalStudiedSeconds = 0;
 
+const QUIZ_BANK = [
+  { q: "SQL में PRIMARY KEY का मुख्य काम क्या है?", opts: ["Duplicate rows बढ़ाना", "हर row को uniquely पहचानना", "Table delete करना", "Index हटाना"], ans: 1 },
+  { q: "Binary Search की time complexity क्या है?", opts: ["O(n)", "O(n^2)", "O(log n)", "O(1)"], ans: 2 },
+  { q: "Flip-Flop का उपयोग मुख्यतः किस लिए होता है?", opts: ["1-bit data store करने के लिए", "Audio play करने के लिए", "DNS resolve करने के लिए", "PDF बनाने के लिए"], ans: 0 }
+];
+
 function formatHMS(sec) {
   const s = Math.max(0, Number(sec) || 0);
-  const h = String(Math.floor(s / 3600)).padStart(2, "0");
-  const m = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
-  const r = String(s % 60).padStart(2, "0");
-  return `${h}:${m}:${r}`;
+  return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((v) => String(v).padStart(2, "0")).join(":");
 }
 
 function updateStudyBadge() {
   const badge = document.getElementById("studyBadge");
   if (badge) badge.textContent = `Studied: ${formatHMS(totalStudiedSeconds)}`;
+}
+
+function renderContinueBanner() {
+  const banner = document.getElementById("continueBanner");
+  const text = document.getElementById("continueText");
+  const btn = document.getElementById("continueBtn");
+  if (!banner || !text || !btn) return;
+  try {
+    const last = JSON.parse(localStorage.getItem("st_last_video") || "null");
+    if (!last || !last.id) return (banner.style.display = "none");
+    banner.style.display = "flex";
+    text.textContent = `Continue Watching: ${last.title}`;
+    btn.onclick = () => {
+      feedGrid.style.display = "block";
+      feedGrid.innerHTML = `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;background:#fff;"><h3>${last.title}</h3><iframe width="100%" height="300" src="https://www.youtube.com/embed/${last.id}" allowfullscreen></iframe></div>`;
+    };
+  } catch {}
 }
 
 function playBeep() {
@@ -37,12 +57,7 @@ async function flushStudyTime() {
   if (studiedDelta < 15) return;
   const send = studiedDelta;
   studiedDelta = 0;
-  const res = await fetch("/api/study-time", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify({ seconds: send })
-  }).catch(() => null);
+  const res = await fetch("/api/study-time", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ seconds: send }) }).catch(() => null);
   if (res && res.ok) {
     const d = await res.json().catch(() => ({}));
     if (typeof d.seconds_studied === "number") totalStudiedSeconds = d.seconds_studied;
@@ -60,21 +75,21 @@ function highlightTab(tab) {
 }
 
 function showApp(email, studiedSec = 0) {
-  if (authGate) authGate.style.display = "none";
-  if (appShell) appShell.style.display = "block";
-  const badge = document.getElementById("userEmailBadge");
-  if (badge) badge.textContent = email || "";
+  authGate.style.display = "none";
+  appShell.style.display = "block";
+  document.getElementById("userEmailBadge").textContent = email || "";
   totalStudiedSeconds = studiedSec;
   updateStudyBadge();
+  renderContinueBanner();
   currentTab = "home";
   highlightTab("home");
   loadFeed("study motivation");
 }
 
-function showAuth(message = "") {
-  if (appShell) appShell.style.display = "none";
-  if (authGate) authGate.style.display = "block";
-  if (authMsg) authMsg.textContent = message;
+function showAuth(msg = "") {
+  appShell.style.display = "none";
+  authGate.style.display = "block";
+  authMsg.textContent = msg;
 }
 
 async function submitAuth(endpoint) {
@@ -83,24 +98,12 @@ async function submitAuth(endpoint) {
   if (!email.includes("@")) return (authMsg.textContent = "सही Email डालें।");
   if (password.length < 6) return (authMsg.textContent = "Password कम से कम 6 अक्षरों का रखें।");
   authMsg.textContent = "कृपया रुकें...";
-  try {
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ email, password })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
-      authMsg.textContent = "";
-      const me = await fetch("/api/me", { credentials: "include" }).then((r) => r.json()).catch(() => ({}));
-      showApp(data.email || email, me.seconds_studied || 0);
-    } else {
-      authMsg.textContent = data.error || "Login/Sign Up नहीं हो पाया।";
-    }
-  } catch {
-    authMsg.textContent = "सर्वर से कनेक्ट नहीं हो पा रहा।";
-  }
+  const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ email, password }) }).catch(() => null);
+  const data = res ? await res.json().catch(() => ({})) : {};
+  if (res && res.ok) {
+    const me = await fetch("/api/me", { credentials: "include" }).then((r) => r.json()).catch(() => ({}));
+    showApp(data.email || email, me.seconds_studied || 0);
+  } else showAuth(data.error || "Login/Sign Up नहीं हो पाया।");
 }
 
 document.getElementById("loginBtn")?.addEventListener("click", () => submitAuth("/api/login"));
@@ -111,219 +114,191 @@ document.getElementById("logoutBtn")?.addEventListener("click", async () => {
   showAuth("Logged out");
 });
 
-document.querySelectorAll(".nav-btn").forEach((btn) => {
-  btn.addEventListener("click", (e) => {
-    e.preventDefault();
-    currentTab = btn.dataset.tab || "home";
-    highlightTab(currentTab);
-    const q = (document.getElementById("searchInput")?.value || "").trim();
-    if (currentTab === "subscriptions") renderSubscriptions();
-    else if (currentTab === "library") renderLibrary();
-    else if (currentTab === "history") renderHistory();
-    else if (currentTab === "shorts") loadFeed(q || "study shorts");
-    else loadFeed(q || "study motivation");
-  });
+document.getElementById("privacyBtn")?.addEventListener("click", () => {
+  feedGrid.style.display = "block";
+  feedGrid.innerHTML = `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:16px;background:#fff;"><h3>Privacy Policy</h3><p>StudyTube आपके Email/Password hash, Notes, Bookmarks और Progress को पढ़ाई के अनुभव के लिए स्टोर करता है। YouTube वीडियो embed/search के माध्यम से खुलते हैं; DRM-protected वीडियो का offline download उपलब्ध नहीं है।</p></div>`;
 });
 
+document.querySelectorAll(".cat-btn").forEach((b) => b.addEventListener("click", () => {
+  currentTab = "home"; highlightTab("home");
+  document.getElementById("searchInput").value = b.dataset.q || "";
+  loadFeed(b.dataset.q || "study");
+}));
+
+document.querySelectorAll(".nav-btn").forEach((btn) => btn.addEventListener("click", (e) => {
+  e.preventDefault();
+  currentTab = btn.dataset.tab || "home";
+  highlightTab(currentTab);
+  const q = (document.getElementById("searchInput")?.value || "").trim();
+  if (currentTab === "subscriptions") renderSubscriptions();
+  else if (currentTab === "library") renderLibrary();
+  else if (currentTab === "notes") renderNotes();
+  else if (currentTab === "quiz") renderQuiz();
+  else if (currentTab === "progress") renderProgress();
+  else if (currentTab === "history") renderHistory();
+  else if (currentTab === "shorts") loadFeed(q || "study shorts");
+  else loadFeed(q || "study motivation");
+}));
+
 async function renderSubscriptions() {
-  if (!feedGrid) return;
   feedGrid.style.display = "block";
-  feedGrid.innerHTML = "<p>Loading subscriptions...</p>";
-  const res = await fetch("/api/subscriptions", { credentials: "include" });
-  if (res.status === 401) return showAuth("पहले Login करें।");
-  const data = await res.json().catch(() => ({ items: [] }));
+  const data = await fetch("/api/subscriptions", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] }));
   const subs = data.items || [];
   feedGrid.innerHTML = `
     <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
       <input id="newChannelInput" type="text" placeholder="नया चैनल या विषय जोड़ें" style="flex:1;min-width:200px;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
-      <button id="addChannelBtn" type="button" style="padding:10px 14px;background:#2563EB;color:#fff;border:0;border-radius:8px;cursor:pointer;">Subscribe</button>
+      <button id="addChannelBtn" type="button" style="padding:10px 14px;background:#2563EB;color:#fff;border:0;border-radius:8px;">Subscribe</button>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;">
-      ${subs.map((ch) => `
-        <div style="border:1px solid #e5e7eb;border-radius:10px;padding:14px;background:#fff;">
-          <div style="font-weight:700;font-size:15px;">📺 ${ch.name}</div>
-          <div style="color:#64748b;font-size:13px;margin:4px 0 10px;">Topic: ${ch.topic}</div>
-          <div style="display:flex;gap:8px;">
-            <button type="button" class="open-sub-btn" data-topic="${ch.topic}" style="padding:6px 10px;background:#2563EB;color:#fff;border:0;border-radius:6px;cursor:pointer;">Videos देखें</button>
-            <button type="button" class="remove-sub-btn" data-id="${ch.id}" style="padding:6px 10px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;cursor:pointer;">Unsubscribe</button>
-          </div>
-        </div>
-      `).join("")}
-    </div>
-  `;
+      ${subs.map((ch) => `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:14px;background:#fff;"><b>📺 ${ch.name}</b><div style="color:#64748b;font-size:13px;margin:4px 0 10px;">${ch.topic}</div><button class="open-sub-btn" data-topic="${ch.topic}" style="padding:6px 10px;background:#2563EB;color:#fff;border:0;border-radius:6px;">देखें</button> <button class="remove-sub-btn" data-id="${ch.id}" style="padding:6px 10px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;">Remove</button></div>`).join("")}
+    </div>`;
   document.getElementById("addChannelBtn")?.addEventListener("click", async () => {
     const val = (document.getElementById("newChannelInput")?.value || "").trim();
     if (!val) return;
-    await fetch("/api/subscriptions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ name: val, topic: val })
-    });
+    await fetch("/api/subscriptions", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ name: val, topic: val }) });
     renderSubscriptions();
   });
-  feedGrid.querySelectorAll(".open-sub-btn").forEach((b) => b.addEventListener("click", () => {
-    currentTab = "home"; highlightTab("home"); loadFeed(b.dataset.topic || "study");
-  }));
-  feedGrid.querySelectorAll(".remove-sub-btn").forEach((b) => b.addEventListener("click", async () => {
-    await fetch(`/api/subscriptions?id=${encodeURIComponent(b.dataset.id)}`, { method: "DELETE", credentials: "include" });
-    renderSubscriptions();
-  }));
+  feedGrid.querySelectorAll(".open-sub-btn").forEach((b) => b.addEventListener("click", () => { currentTab = "home"; highlightTab("home"); loadFeed(b.dataset.topic); }));
+  feedGrid.querySelectorAll(".remove-sub-btn").forEach((b) => b.addEventListener("click", async () => { await fetch(`/api/subscriptions?id=${b.dataset.id}`, { method: "DELETE", credentials: "include" }); renderSubscriptions(); }));
 }
 
 async function renderLibrary() {
-  if (!feedGrid) return;
   feedGrid.style.display = "grid";
   feedGrid.style.gridTemplateColumns = "repeat(auto-fill,minmax(260px,1fr))";
-  const res = await fetch("/api/library", { credentials: "include" });
-  if (res.status === 401) return showAuth("पहले Login करें।");
-  const data = await res.json().catch(() => ({ items: [] }));
+  const data = await fetch("/api/library", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] }));
   const saved = data.items || [];
-  if (!saved.length) return (feedGrid.innerHTML = "<p style='color:#64748b;'>Library खाली है।</p>");
-  feedGrid.innerHTML = saved.map((v) => `
-    <div style="border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;">
-      <iframe width="100%" height="170" src="https://www.youtube.com/embed/${v.id}" title="${v.title}" frameborder="0" allowfullscreen></iframe>
-      <div style="padding:10px;">
-        <div style="font-weight:600;font-size:14px;">${v.title}</div>
-        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
-          <a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="font-size:12px;color:#2563EB;">YouTube पर खोलें</a>
-          <button type="button" class="remove-lib-btn" data-id="${v.id}" style="padding:4px 8px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;cursor:pointer;">Remove</button>
-        </div>
-      </div>
+  if (!saved.length) return (feedGrid.innerHTML = "<p>Library/Bookmarks खाली है।</p>");
+  feedGrid.innerHTML = saved.map((v) => `<div style="border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;"><iframe width="100%" height="170" src="https://www.youtube.com/embed/${v.id}" allowfullscreen></iframe><div style="padding:10px;"><b>${v.title}</b><div style="margin-top:8px;display:flex;gap:8px;"><a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">YouTube</a><button class="remove-lib-btn" data-id="${v.id}">Remove</button></div></div></div>`).join("");
+  feedGrid.querySelectorAll(".remove-lib-btn").forEach((b) => b.addEventListener("click", async () => { await fetch(`/api/library?id=${b.dataset.id}`, { method: "DELETE", credentials: "include" }); renderLibrary(); }));
+}
+
+async function renderNotes() {
+  feedGrid.style.display = "block";
+  const data = await fetch("/api/notes", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] }));
+  const items = data.items || [];
+  feedGrid.innerHTML = `
+    <div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;background:#fff;margin-bottom:14px;">
+      <input id="noteTitle" placeholder="Topic / Note Title" style="width:100%;padding:8px;margin-bottom:8px;box-sizing:border-box;" />
+      <textarea id="noteBody" rows="3" placeholder="अपने Study Notes लिखें..." style="width:100%;padding:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
+      <button id="saveNoteBtn" style="padding:8px 14px;background:#2563EB;color:#fff;border:0;border-radius:6px;">Save Note</button>
     </div>
-  `).join("");
-  feedGrid.querySelectorAll(".remove-lib-btn").forEach((b) => b.addEventListener("click", async () => {
-    await fetch(`/api/library?id=${encodeURIComponent(b.dataset.id)}`, { method: "DELETE", credentials: "include" });
-    renderLibrary();
-  }));
+    ${items.map((n) => `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;background:#fff;margin-bottom:8px;"><b>${n.title}</b><p style="margin:6px 0;">${n.body}</p><button class="del-note-btn" data-id="${n.id}">Delete</button></div>`).join("")}`;
+  document.getElementById("saveNoteBtn")?.addEventListener("click", async () => {
+    const title = (document.getElementById("noteTitle")?.value || "").trim() || "Note";
+    const body = (document.getElementById("noteBody")?.value || "").trim();
+    if (!body) return;
+    await fetch("/api/notes", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ title, body }) });
+    renderNotes();
+  });
+  feedGrid.querySelectorAll(".del-note-btn").forEach((b) => b.addEventListener("click", async () => { await fetch(`/api/notes?id=${b.dataset.id}`, { method: "DELETE", credentials: "include" }); renderNotes(); }));
+}
+
+function renderQuiz() {
+  feedGrid.style.display = "block";
+  feedGrid.innerHTML = `
+    <div style="border:1px solid #e5e7eb;border-radius:10px;padding:16px;background:#fff;">
+      <h3>Quick Study MCQ Quiz</h3>
+      ${QUIZ_BANK.map((item, idx) => `<div style="margin-bottom:14px;"><div><b>${idx + 1}. ${item.q}</b></div>${item.opts.map((o, oi) => `<label style="display:block;margin-top:4px;"><input type="radio" name="q${idx}" value="${oi}" /> ${o}</label>`).join("")}</div>`).join("")}
+      <button id="submitQuizBtn" style="padding:8px 16px;background:#2563EB;color:#fff;border:0;border-radius:6px;">Submit Quiz</button>
+      <p id="quizResult" style="font-weight:700;margin-top:10px;"></p>
+    </div>`;
+  document.getElementById("submitQuizBtn")?.addEventListener("click", () => {
+    let score = 0;
+    QUIZ_BANK.forEach((item, idx) => {
+      const picked = document.querySelector(`input[name="q${idx}"]:checked`);
+      if (picked && Number(picked.value) === item.ans) score += 1;
+    });
+    document.getElementById("quizResult").textContent = `Score: ${score} / ${QUIZ_BANK.length}`;
+  });
+}
+
+async function renderProgress() {
+  feedGrid.style.display = "block";
+  const data = await fetch("/api/progress", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [], completed_count: 0, total_count: 0 }));
+  const pct = data.total_count ? Math.round((data.completed_count / data.total_count) * 100) : 0;
+  feedGrid.innerHTML = `
+    <div style="border:1px solid #e5e7eb;border-radius:10px;padding:16px;background:#fff;">
+      <h3>Course Progress: ${pct}% (${data.completed_count}/${data.total_count} completed)</h3>
+      ${(data.items || []).map((p) => `<div style="padding:8px 0;border-bottom:1px solid #f1f5f9;">${p.completed ? "✅" : "⏳"} ${p.title}</div>`).join("")}
+    </div>`;
 }
 
 async function renderHistory() {
-  if (!feedGrid) return;
   feedGrid.style.display = "block";
-  const res = await fetch("/api/history", { credentials: "include" });
-  if (res.status === 401) return showAuth("पहले Login करें।");
-  const data = await res.json().catch(() => ({ items: [] }));
+  const data = await fetch("/api/history", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] }));
   const items = data.items || [];
-  if (!items.length) return (feedGrid.innerHTML = "<p style='color:#64748b;'>अभी तक कोई history नहीं है।</p>");
-  feedGrid.innerHTML = items.map((v) => `
-    <div style="border:1px solid #e5e7eb;border-radius:8px;padding:10px;margin-bottom:8px;background:#fff;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-      <span>🕒 ${v.title}</span>
-      <a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="color:#2563EB;font-size:13px;">Open</a>
-    </div>
-  `).join("");
+  feedGrid.innerHTML = items.length ? items.map((v) => `<div style="border:1px solid #e5e7eb;border-radius:8px;padding:10px;margin-bottom:8px;background:#fff;display:flex;justify-content:space-between;"><span>🕒 ${v.title}</span><a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">Open</a></div>`).join("") : "<p>अभी तक कोई history नहीं है।</p>";
 }
 
 async function loadFeed(query) {
-  if (!feedGrid) return;
   feedGrid.style.display = "grid";
   feedGrid.style.gridTemplateColumns = "repeat(auto-fill,minmax(260px,1fr))";
   feedGrid.innerHTML = "<p>Loading...</p>";
-  const endpoint = currentTab === "shorts" ? "/api/shorts" : "/api/search";
-  const res = await fetch(`${endpoint}?q=${encodeURIComponent(query)}`, { credentials: "include" });
+  const res = await fetch(`${currentTab === "shorts" ? "/api/shorts" : "/api/search"}?q=${encodeURIComponent(query)}`, { credentials: "include" });
   if (res.status === 401) return showAuth("पहले Login करें।");
   const data = await res.json().catch(() => ({ items: [] }));
   const items = data.items || [];
-  if (!items.length) return (feedGrid.innerHTML = "<p>कोई वीडियो नहीं मिला (YouTube search limit या network)।</p>");
+  if (!items.length) return (feedGrid.innerHTML = "<p>कोई वीडियो नहीं मिला।</p>");
 
   feedGrid.innerHTML = items.map((v) => `
     <div style="border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;">
-      <iframe width="100%" height="170" src="https://www.youtube.com/embed/${v.id}" title="${v.title}" frameborder="0" allowfullscreen></iframe>
+      <iframe width="100%" height="170" src="https://www.youtube.com/embed/${v.id}" allowfullscreen></iframe>
       <div style="padding:10px;">
         <div style="font-weight:600;font-size:14px;">${v.title}</div>
-        <div style="color:#64748b;font-size:12px;margin-top:4px;">${v.channel}</div>
-        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center;">
-          <button type="button" class="save-lib-btn" data-id="${v.id}" data-title="${encodeURIComponent(v.title)}" data-channel="${encodeURIComponent(v.channel)}" style="padding:6px 10px;border:1px solid #2563EB;color:#2563EB;background:#fff;border-radius:6px;cursor:pointer;">Save</button>
+        <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center;">
+          <button class="save-lib-btn" data-id="${v.id}" data-title="${encodeURIComponent(v.title)}" data-channel="${encodeURIComponent(v.channel)}" style="padding:5px 8px;border:1px solid #2563EB;color:#2563EB;background:#fff;border-radius:6px;">Bookmark</button>
+          <button class="done-btn" data-id="${v.id}" data-title="${encodeURIComponent(v.title)}" style="padding:5px 8px;border:1px solid #16a34a;color:#16a34a;background:#fff;border-radius:6px;">Completed</button>
           <a class="yt-open-link" data-id="${v.id}" data-title="${encodeURIComponent(v.title)}" href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="font-size:12px;color:#2563EB;">YouTube</a>
         </div>
       </div>
-    </div>
-  `).join("");
+    </div>`).join("");
 
   feedGrid.querySelectorAll(".save-lib-btn").forEach((b) => b.addEventListener("click", async () => {
-    await fetch("/api/library", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({
-        id: b.dataset.id,
-        title: decodeURIComponent(b.dataset.title || "Video"),
-        channel: decodeURIComponent(b.dataset.channel || "StudyTube")
-      })
-    });
+    await fetch("/api/library", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ id: b.dataset.id, title: decodeURIComponent(b.dataset.title), channel: decodeURIComponent(b.dataset.channel) }) });
     b.textContent = "Saved ✓";
   }));
 
+  feedGrid.querySelectorAll(".done-btn").forEach((b) => b.addEventListener("click", async () => {
+    await fetch("/api/progress", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ id: b.dataset.id, title: decodeURIComponent(b.dataset.title), completed: true }) });
+    b.textContent = "Done ✓";
+  }));
+
   feedGrid.querySelectorAll(".yt-open-link").forEach((a) => a.addEventListener("click", () => {
-    fetch("/api/history", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ id: a.dataset.id, title: decodeURIComponent(a.dataset.title || "Video") })
-    }).catch(() => {});
+    const item = { id: a.dataset.id, title: decodeURIComponent(a.dataset.title) };
+    localStorage.setItem("st_last_video", JSON.stringify(item));
+    renderContinueBanner();
+    fetch("/api/history", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(item) }).catch(() => {});
   }));
 }
 
 document.getElementById("searchBtn")?.addEventListener("click", () => {
   const q = (document.getElementById("searchInput")?.value || "").trim() || "study";
-  if (currentTab === "subscriptions" || currentTab === "library" || currentTab === "history") {
-    currentTab = "home";
-    highlightTab("home");
-  }
+  if (!["home", "shorts"].includes(currentTab)) { currentTab = "home"; highlightTab("home"); }
   loadFeed(q);
 });
 
 function startCountdown() {
   clearInterval(timerInterval);
   const display = document.getElementById("timerDisplay");
-  if (display) display.textContent = formatHMS(remainingSeconds);
+  display.textContent = formatHMS(remainingSeconds);
   timerInterval = setInterval(() => {
-    if (remainingSeconds <= 0) {
-      clearInterval(timerInterval);
-      playBeep();
-      flushStudyTime();
-      return;
-    }
-    remainingSeconds -= 1;
-    studiedDelta += 1;
-    totalStudiedSeconds += 1;
+    if (remainingSeconds <= 0) { clearInterval(timerInterval); playBeep(); flushStudyTime(); return; }
+    remainingSeconds -= 1; studiedDelta += 1; totalStudiedSeconds += 1;
     updateStudyBadge();
-    if (display) display.textContent = formatHMS(remainingSeconds);
+    display.textContent = formatHMS(remainingSeconds);
     if (studiedDelta >= 15) flushStudyTime();
   }, 1000);
 }
 
 document.getElementById("startTimerBtn")?.addEventListener("click", () => {
-  const h = parseInt(document.getElementById("timerHours")?.value || "0", 10) || 0;
-  const m = parseInt(document.getElementById("timerMinutes")?.value || "0", 10) || 0;
-  const s = parseInt(document.getElementById("timerSeconds")?.value || "0", 10) || 0;
-  remainingSeconds = Math.max(0, h * 3600 + m * 60 + s);
+  remainingSeconds = Math.max(0, (Number(timerHours.value) || 0) * 3600 + (Number(timerMinutes.value) || 0) * 60 + (Number(timerSeconds.value) || 0));
   startCountdown();
 });
-
-document.getElementById("pauseTimerBtn")?.addEventListener("click", () => {
-  clearInterval(timerInterval);
-  flushStudyTime();
-});
-
-document.getElementById("resetTimerBtn")?.addEventListener("click", () => {
-  clearInterval(timerInterval);
-  remainingSeconds = 0;
-  const display = document.getElementById("timerDisplay");
-  if (display) display.textContent = "00:00:00";
-  flushStudyTime();
-});
+document.getElementById("pauseTimerBtn")?.addEventListener("click", () => { clearInterval(timerInterval); flushStudyTime(); });
+document.getElementById("resetTimerBtn")?.addEventListener("click", () => { clearInterval(timerInterval); remainingSeconds = 0; timerDisplay.textContent = "00:00:00"; flushStudyTime(); });
 
 (async function boot() {
-  try {
-    const res = await fetch("/api/me", { credentials: "include" });
-    if (res.ok) {
-      const data = await res.json();
-      showApp(data.email, data.seconds_studied || 0);
-    } else {
-      showAuth("");
-    }
-  } catch {
-    showAuth("");
-  }
+  const res = await fetch("/api/me", { credentials: "include" }).catch(() => null);
+  if (res && res.ok) { const d = await res.json(); showApp(d.email, d.seconds_studied || 0); }
+  else showAuth("");
 })();
