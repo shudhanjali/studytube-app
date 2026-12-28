@@ -229,20 +229,60 @@ function renderTutor() {
   feedGrid.innerHTML = `
     <div style="border:1px solid #e5e7eb;border-radius:10px;padding:16px;background:#fff;">
       <h3>AI Study Tutor (Verification Mode)</h3>
-      <input id="tutorPrompt" placeholder="कोई study सवाल पूछें..." style="width:100%;padding:8px;margin-bottom:8px;box-sizing:border-box;" />
-      <button id="askTutorBtn" style="padding:8px 14px;background:#2563EB;color:#fff;border:0;border-radius:6px;">Generate Study Plan</button>
-      <div id="tutorReply" style="margin-top:12px;padding:10px;background:#f8fafc;border-radius:8px;"></div>
-      <div style="display:flex;gap:8px;margin-top:8px;">
-        <button id="fbHelpful" style="padding:6px 10px;">Helpful ✓</button>
-        <button id="fbVerify" style="padding:6px 10px;">Needs Verification ⚠</button>
+      <input id="tutorPrompt" placeholder="कोई study सवाल पूछें (जैसे: dsa means, dbms normalization)..." style="width:100%;padding:8px;margin-bottom:8px;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:6px;" />
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="askTutorBtn" style="padding:8px 14px;background:#2563EB;color:#fff;border:0;border-radius:6px;cursor:pointer;">Ask AI Tutor</button>
+        <button id="saveTutorNoteBtn" style="padding:8px 14px;border:1px solid #2563EB;color:#2563EB;background:#fff;border-radius:6px;cursor:pointer;">Save as Note</button>
+      </div>
+      <div id="tutorReply" style="margin-top:12px;padding:12px;background:#f8fafc;border-radius:8px;white-space:pre-line;line-height:1.5;">सवाल लिखें और Ask AI Tutor दबाएँ।</div>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center;">
+        <button id="fbHelpful" style="padding:6px 10px;cursor:pointer;">Helpful ✓</button>
+        <button id="fbVerify" style="padding:6px 10px;cursor:pointer;">Needs Verification ⚠</button>
+        <span id="fbStatus" style="font-size:12px;color:#16a34a;"></span>
       </div>
     </div>`;
   let lastPrompt = "";
-  document.getElementById("askTutorBtn")?.addEventListener("click", () => {
-    lastPrompt = (document.getElementById("tutorPrompt")?.value || "").trim() || "Study topic";
-    document.getElementById("tutorReply").textContent = `"${lastPrompt}" के लिए सुझाव: 1) Basics/Notes पढ़ें 2) Lecture देखें 3) Practice MCQs हल करें। (कृपया textbook/syllabus से verify करें।)`;
+  let lastReply = "";
+  const replyBox = document.getElementById("tutorReply");
+  const fbStatus = document.getElementById("fbStatus");
+
+  document.getElementById("askTutorBtn")?.addEventListener("click", async () => {
+    lastPrompt = (document.getElementById("tutorPrompt")?.value || "").trim();
+    if (!lastPrompt) return (replyBox.textContent = "पहले कोई study सवाल लिखें।");
+    replyBox.textContent = "सोच रहा हूँ...";
+    const res = await fetch("/api/ai-tutor", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ prompt: lastPrompt }),
+    }).catch(() => null);
+    const d = res ? await res.json().catch(() => ({})) : {};
+    lastReply = d.reply || "जवाब नहीं मिल पाया।";
+    replyBox.textContent = `${lastReply}\n\n`;
   });
-  const sendFb = (rating) => fetch("/api/ai-feedback", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ prompt: lastPrompt, rating }) });
+
+  document.getElementById("saveTutorNoteBtn")?.addEventListener("click", async () => {
+    if (!lastReply) return (fbStatus.textContent = "पहले जवाब generate करें।");
+    await fetch("/api/notes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ title: `AI Tutor: ${lastPrompt || "Study"}`, body: lastReply }),
+    });
+    fbStatus.textContent = "Note में सेव हो गया ✓";
+  });
+
+  const sendFb = async (rating) => {
+    const res = await fetch("/api/ai-feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ prompt: lastPrompt, rating }),
+    }).catch(() => null);
+    if (res && res.ok) {
+      fbStatus.textContent = rating === "helpful" ? "Feedback saved: Helpful ✓" : "Flagged for verification ⚠";
+    }
+  };
   document.getElementById("fbHelpful")?.addEventListener("click", () => sendFb("helpful"));
   document.getElementById("fbVerify")?.addEventListener("click", () => sendFb("needs_verification"));
 }
