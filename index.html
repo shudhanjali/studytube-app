@@ -12,150 +12,57 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- PHONE INSTALL BANNER -->
-  <div id="installBanner" class="install-banner" style="display:none;">
-    <span id="installMsg">StudyTube अपने फ़ोन में इंस्टॉल करें</span>
-    <div style="display:flex; gap:8px;">
-      <button id="bannerInstallBtn" class="btn" type="button">Install</button>
-      <button id="dismissBannerBtn" class="btn-light" type="button">✕</button>
+  <!-- LOGIN / SIGNUP GATE (बिना लॉगिन के ऐप नहीं खुलेगा) -->
+  <div id="authGate" style="max-width:420px;margin:48px auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;font-family:sans-serif;background:#fff;">
+    <h2 style="margin:0 0 12px;color:#2563EB;">StudyTube Login</h2>
+    <input id="authEmail" type="email" placeholder="Email" style="width:100%;padding:10px;margin-bottom:10px;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;" />
+    <input id="authPass" type="password" placeholder="Password (6+ chars)" style="width:100%;padding:10px;margin-bottom:12px;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;" />
+    <div style="display:flex;gap:8px;">
+      <button id="loginBtn" type="button" style="flex:1;padding:10px 14px;background:#2563EB;color:#fff;border:0;border-radius:8px;cursor:pointer;">Login</button>
+      <button id="signupBtn" type="button" style="flex:1;padding:10px 14px;border:1px solid #2563EB;color:#2563EB;background:#fff;border-radius:8px;cursor:pointer;">Sign Up</button>
     </div>
+    <p id="authMsg" style="color:#dc2626;margin-top:10px;min-height:20px;"></p>
   </div>
 
-  <header class="topbar">
-    <div class="brand">
-      <span class="yt-icon">▶</span>
-      <strong>StudyTube</strong>
-    </div>
+  <!-- MAIN APP (लॉगिन के बाद खुलेगा) -->
+  <div id="appShell" style="display:none;font-family:sans-serif;">
+    <header style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:12px 16px;background:#2563EB;color:#fff;">
+      <strong style="font-size:18px;">StudyTube</strong>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" data-tab="home" class="nav-btn">Home</button>
+        <button type="button" data-tab="shorts" class="nav-btn">Shorts</button>
+        <button type="button" data-tab="subscriptions" class="nav-btn">Subscriptions</button>
+        <button type="button" data-tab="library" class="nav-btn">Library</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span id="userEmailBadge" style="font-size:13px;"></span>
+        <button id="logoutBtn" type="button" style="padding:6px 10px;border:0;border-radius:6px;cursor:pointer;">Logout</button>
+      </div>
+    </header>
 
-    <div class="search-wrap">
-      <input id="searchInput" type="text" placeholder="Search videos & shorts..." />
-      <button id="searchBtn" type="button">🔍</button>
-    </div>
+    <main style="max-width:1040px;margin:16px auto;padding:0 16px;">
+      <!-- Search Bar -->
+      <div style="display:flex;gap:8px;margin-bottom:16px;">
+        <input id="searchInput" type="text" placeholder="Search study videos..." style="flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
+        <button id="searchBtn" type="button" style="padding:10px 16px;background:#2563EB;color:#fff;border:0;border-radius:8px;cursor:pointer;">Search</button>
+      </div>
 
-    <div class="top-actions">
-      <button class="chip-btn" id="navInstallBtn" type="button" style="display:none;">⬇ Install</button>
-      <button class="chip-btn" id="openUploadBtn" type="button">+ Create</button>
-      <button class="chip-btn" id="openLiveBtn" type="button">🔴 Live</button>
-      <div class="timer-badge" id="timerBadge">Shorts: 00:05:00</div>
-    </div>
-  </header>
-
-  <div class="layout">
-    <aside class="sidebar">
-      <button class="side-btn active" data-view="home" type="button">🏠 Home</button>
-      <button class="side-btn" data-view="shorts" type="button">⚡ Shorts</button>
-      <button class="side-btn" data-view="subscriptions" type="button">📺 Subscriptions</button>
-      <button class="side-btn" data-view="library" type="button">📚 Library</button>
-    </aside>
-
-    <main class="content">
-      <!-- HOME -->
-      <section id="view-home" class="view active">
-        <div class="grid" id="videoGrid"></div>
-      </section>
-
-      <!-- SHORTS + FLEXIBLE TIMER + SEARCH -->
-      <section id="view-shorts" class="view">
-        <div class="shorts-bar">
-          <input id="shortSearchInput" type="text" placeholder="Search Shorts topic..." />
-          <button class="btn-light" id="shortSearchBtn" type="button">Search Shorts</button>
-        </div>
-
-        <div class="shorts-bar">
-          <label>Hr:</label>
-          <input id="timerHr" type="number" min="0" max="24" value="0" />
-          <label>Min:</label>
-          <input id="timerMin" type="number" min="0" max="59" value="5" />
-          <label>Sec:</label>
-          <input id="timerSec" type="number" min="0" max="59" value="0" />
-          <button class="btn" id="setTimerBtn" type="button">Start Timer</button>
-          <button class="btn-light" id="pauseTimerBtn" type="button">Pause</button>
-        </div>
-
-        <div class="shorts-stage">
-          <div class="shorts-card">
-            <iframe id="shortsFrame" src="" allow="autoplay; encrypted-media" allowfullscreen></iframe>
-            <div class="shorts-meta">
-              <div id="shortsTitle">Study Short</div>
-              <div class="shorts-btns">
-                <button class="btn-light" id="prevShort" type="button">⬆</button>
-                <button class="btn-light" id="nextShort" type="button">⬇</button>
-              </div>
-            </div>
-            <div class="lock-screen" id="lockScreen">
-              <h3>Shorts Timer Over</h3>
-              <p>अब आगे पढ़ाई पर फोकस करें।</p>
-              <button class="btn" id="goHomeBtn" type="button">Back to Home</button>
-              <button class="btn-light" id="resetTimerBtn" type="button">Restart Timer</button>
-            </div>
-          </div>
+      <!-- Shorts Custom Timer (Hours, Minutes, Seconds) -->
+      <section style="padding:14px;border:1px solid #e5e7eb;border-radius:10px;margin-bottom:16px;background:#f8fafc;">
+        <strong>Shorts Timer (HH:MM:SS):</strong>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">
+          <input id="timerHours" type="number" min="0" placeholder="HH" style="width:72px;padding:8px;" />
+          <input id="timerMinutes" type="number" min="0" max="59" placeholder="MM" style="width:72px;padding:8px;" />
+          <input id="timerSeconds" type="number" min="0" max="59" placeholder="SS" style="width:72px;padding:8px;" />
+          <button id="startTimerBtn" type="button" style="padding:8px 14px;background:#2563EB;color:#fff;border:0;border-radius:8px;cursor:pointer;">Start</button>
+          <button id="stopTimerBtn" type="button" style="padding:8px 14px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;cursor:pointer;">Stop</button>
+          <span id="timerDisplay" style="font-weight:bold;font-size:18px;margin-left:6px;">00:00:00</span>
         </div>
       </section>
 
-      <!-- SUBSCRIPTIONS -->
-      <section id="view-subscriptions" class="view">
-        <h2>Subscriptions</h2>
-        <div class="list-box" id="subList"></div>
-      </section>
-
-      <!-- LIBRARY -->
-      <section id="view-library" class="view">
-        <h2>Library & Downloads</h2>
-        <div class="list-box" id="libraryList"></div>
-      </section>
+      <!-- Results Grid -->
+      <section id="feedGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;"></section>
     </main>
-  </div>
-
-  <!-- WATCH MODAL -->
-  <div class="modal" id="watchModal">
-    <div class="modal-box">
-      <div class="modal-top">
-        <span id="watchTitle">Video</span>
-        <div style="display:flex; gap:8px;">
-          <button class="btn-light" id="subChannelBtn" type="button">Subscribe</button>
-          <button class="btn-light" id="downloadBtn" type="button">⬇ Download</button>
-          <button class="btn-light" id="closeWatch" type="button">✕</button>
-        </div>
-      </div>
-      <iframe id="watchFrame" src="" allow="autoplay; encrypted-media" allowfullscreen></iframe>
-    </div>
-  </div>
-
-  <!-- UPLOAD MODAL -->
-  <div class="modal" id="uploadModal">
-    <div class="modal-box small">
-      <div class="modal-top">
-        <span>Upload Video / Short</span>
-        <button class="btn-light" id="closeUpload" type="button">✕</button>
-      </div>
-      <form id="uploadForm" class="form-col">
-        <input id="upTitle" type="text" placeholder="Title" required />
-        <input id="upChannel" type="text" placeholder="Channel Name" value="My StudyTube" required />
-        <select id="upType">
-          <option value="video">Video</option>
-          <option value="short">Short</option>
-        </select>
-        <input id="upFile" type="file" accept="video/*" required />
-        <button class="btn" type="submit">Publish</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- LIVE MODAL -->
-  <div class="modal" id="liveModal">
-    <div class="modal-box small">
-      <div class="modal-top">
-        <span>Live Stream</span>
-        <button class="btn-light" id="closeLive" type="button">✕</button>
-      </div>
-      <div class="form-col">
-        <video id="livePreview" autoplay muted playsinline></video>
-        <div style="display:flex; gap:8px;">
-          <button class="btn" id="startCamBtn" type="button">Start Camera</button>
-          <button class="btn-light" id="stopCamBtn" type="button">Stop</button>
-        </div>
-      </div>
-    </div>
   </div>
 
   <script src="app.js"></script>
