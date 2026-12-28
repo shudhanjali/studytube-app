@@ -9,10 +9,12 @@ let remainingSeconds = 0;
 let studiedDelta = 0;
 let totalStudiedSeconds = 0;
 
+const BLOCKED_CLIENT = ["song", "songs", "music", "movie", "trailer", "comedy", "funny", "roast", "gaming", "gameplay", "vlog", "dance"];
+
 const QUIZ_BANK = [
   { q: "SQL में PRIMARY KEY का मुख्य काम क्या है?", opts: ["Duplicate rows बढ़ाना", "हर row को uniquely पहचानना", "Table delete करना", "Index हटाना"], ans: 1 },
-  { q: "Binary Search की time complexity क्या है?", opts: ["O(n)", "O(n^2)", "O(log n)", "O(1)"], ans: 2 },
-  { q: "Flip-Flop का उपयोग मुख्यतः किस लिए होता है?", opts: ["1-bit data store करने के लिए", "Audio play करने के लिए", "DNS resolve करने के लिए", "PDF बनाने के लिए"], ans: 0 }
+  { q: "भारत की राजधानी क्या है?", opts: ["मुंबई", "नई दिल्ली", "कोलकाता", "चेन्नई"], ans: 1 },
+  { q: "12 × 8 कितना होता है?", opts: ["84", "92", "96", "104"], ans: 2 }
 ];
 
 function formatHMS(sec) {
@@ -83,7 +85,7 @@ function showApp(email, studiedSec = 0) {
   renderContinueBanner();
   currentTab = "home";
   highlightTab("home");
-  loadFeed("study motivation");
+  loadFeed("study education learning");
 }
 
 function showAuth(msg = "") {
@@ -116,13 +118,13 @@ document.getElementById("logoutBtn")?.addEventListener("click", async () => {
 
 document.getElementById("privacyBtn")?.addEventListener("click", () => {
   feedGrid.style.display = "block";
-  feedGrid.innerHTML = `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:16px;background:#fff;"><h3>Privacy Policy</h3><p>StudyTube आपके Email/Password hash, Notes, Bookmarks और Progress को पढ़ाई के अनुभव के लिए स्टोर करता है। YouTube वीडियो embed/search के माध्यम से खुलते हैं; DRM-protected वीडियो का offline download उपलब्ध नहीं है।</p></div>`;
+  feedGrid.innerHTML = `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:16px;background:#fff;"><h3>Privacy Policy & Offline Study</h3><p>StudyTube आपके Notes, Bookmarks, History और Progress को सुरक्षित रखता है। YouTube के DRM-protected वीडियो का सीधा offline download नहीं किया जाता; आप Notes और Bookmarks को ऑफ़लाइन/बाद में पढ़ने के लिए सेव कर सकते हैं।</p></div>`;
 });
 
 document.querySelectorAll(".cat-btn").forEach((b) => b.addEventListener("click", () => {
   currentTab = "home"; highlightTab("home");
   document.getElementById("searchInput").value = b.dataset.q || "";
-  loadFeed(b.dataset.q || "study");
+  loadFeed(b.dataset.q || "study education learning");
 }));
 
 document.querySelectorAll(".nav-btn").forEach((btn) => btn.addEventListener("click", (e) => {
@@ -136,8 +138,8 @@ document.querySelectorAll(".nav-btn").forEach((btn) => btn.addEventListener("cli
   else if (currentTab === "quiz") renderQuiz();
   else if (currentTab === "progress") renderProgress();
   else if (currentTab === "history") renderHistory();
-  else if (currentTab === "shorts") loadFeed(q || "study shorts");
-  else loadFeed(q || "study motivation");
+  else if (currentTab === "shorts") loadFeed(q || "study learning shorts");
+  else loadFeed(q || "study education learning");
 }));
 
 async function renderSubscriptions() {
@@ -146,7 +148,7 @@ async function renderSubscriptions() {
   const subs = data.items || [];
   feedGrid.innerHTML = `
     <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
-      <input id="newChannelInput" type="text" placeholder="नया चैनल या विषय जोड़ें" style="flex:1;min-width:200px;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
+      <input id="newChannelInput" type="text" placeholder="नया study चैनल या विषय जोड़ें" style="flex:1;min-width:200px;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
       <button id="addChannelBtn" type="button" style="padding:10px 14px;background:#2563EB;color:#fff;border:0;border-radius:8px;">Subscribe</button>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;">
@@ -167,7 +169,7 @@ async function renderLibrary() {
   feedGrid.style.gridTemplateColumns = "repeat(auto-fill,minmax(260px,1fr))";
   const data = await fetch("/api/library", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] }));
   const saved = data.items || [];
-  if (!saved.length) return (feedGrid.innerHTML = "<p>Library/Bookmarks खाली है।</p>");
+  if (!saved.length) return (feedGrid.innerHTML = "<p>Bookmarks खाली हैं।</p>");
   feedGrid.innerHTML = saved.map((v) => `<div style="border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;"><iframe width="100%" height="170" src="https://www.youtube.com/embed/${v.id}" allowfullscreen></iframe><div style="padding:10px;"><b>${v.title}</b><div style="margin-top:8px;display:flex;gap:8px;"><a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">YouTube</a><button class="remove-lib-btn" data-id="${v.id}">Remove</button></div></div></div>`).join("");
   feedGrid.querySelectorAll(".remove-lib-btn").forEach((b) => b.addEventListener("click", async () => { await fetch(`/api/library?id=${b.dataset.id}`, { method: "DELETE", credentials: "include" }); renderLibrary(); }));
 }
@@ -231,14 +233,26 @@ async function renderHistory() {
 }
 
 async function loadFeed(query) {
+  const low = (query || "").toLowerCase();
+  if (BLOCKED_CLIENT.some((w) => low.includes(w))) {
+    feedGrid.style.display = "block";
+    feedGrid.innerHTML = `<p style="color:#dc2626;font-weight:600;">StudyTube में सिर्फ़ पढ़ाई से जुड़े टॉपिक ही allowed हैं।</p>`;
+    return;
+  }
+
   feedGrid.style.display = "grid";
   feedGrid.style.gridTemplateColumns = "repeat(auto-fill,minmax(260px,1fr))";
-  feedGrid.innerHTML = "<p>Loading...</p>";
+  feedGrid.innerHTML = "<p>Loading study videos...</p>";
   const res = await fetch(`${currentTab === "shorts" ? "/api/shorts" : "/api/search"}?q=${encodeURIComponent(query)}`, { credentials: "include" });
   if (res.status === 401) return showAuth("पहले Login करें।");
   const data = await res.json().catch(() => ({ items: [] }));
+  if (data.blocked) {
+    feedGrid.style.display = "block";
+    feedGrid.innerHTML = `<p style="color:#dc2626;font-weight:600;">StudyTube में सिर्फ़ पढ़ाई से जुड़े टॉपिक ही allowed हैं।</p>`;
+    return;
+  }
   const items = data.items || [];
-  if (!items.length) return (feedGrid.innerHTML = "<p>कोई वीडियो नहीं मिला।</p>");
+  if (!items.length) return (feedGrid.innerHTML = "<p>कोई study वीडियो नहीं मिला।</p>");
 
   feedGrid.innerHTML = items.map((v) => `
     <div style="border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;">
@@ -272,7 +286,7 @@ async function loadFeed(query) {
 }
 
 document.getElementById("searchBtn")?.addEventListener("click", () => {
-  const q = (document.getElementById("searchInput")?.value || "").trim() || "study";
+  const q = (document.getElementById("searchInput")?.value || "").trim() || "study education learning";
   if (!["home", "shorts"].includes(currentTab)) { currentTab = "home"; highlightTab("home"); }
   loadFeed(q);
 });
