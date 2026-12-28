@@ -5,6 +5,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sqlite3
 import time
 import urllib.parse
@@ -24,7 +25,16 @@ BLOCKED_WORDS = (
 )
 
 
+def backup_db_if_exists():
+    if os.path.exists(DB_PATH) and os.path.getsize(DB_PATH) > 0:
+        try:
+            shutil.copy2(DB_PATH, f"{DB_PATH}.bak")
+        except Exception:
+            pass
+
+
 def init_db():
+    backup_db_if_exists()
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()
     cur.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, pw_hash TEXT NOT NULL)")
@@ -34,6 +44,8 @@ def init_db():
     cur.execute("CREATE TABLE IF NOT EXISTS study_stats (email TEXT PRIMARY KEY, seconds_studied INTEGER NOT NULL DEFAULT 0)")
     cur.execute("CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, updated_at INTEGER NOT NULL)")
     cur.execute("CREATE TABLE IF NOT EXISTS progress (email TEXT NOT NULL, video_id TEXT NOT NULL, title TEXT NOT NULL, completed INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY(email, video_id))")
+    cur.execute("CREATE TABLE IF NOT EXISTS ai_feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, prompt TEXT NOT NULL, rating TEXT NOT NULL, created_at INTEGER NOT NULL)")
+    cur.execute("CREATE TABLE IF NOT EXISTS community_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, subject TEXT NOT NULL, message TEXT NOT NULL, created_at INTEGER NOT NULL)")
     conn.commit()
     conn.close()
 
@@ -90,6 +102,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
         if extra_headers:
             for k, v in extra_headers:
                 self.send_header(k, v)
@@ -117,6 +130,9 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+
+        if path == "/api/health":
+            return self.send_json(200, {"ok": True, "backup_exists": os.path.exists(f"{DB_PATH}.bak")})
 
         if path == "/api/me":
             user = get_session_user(self.headers)
@@ -186,6 +202,27 @@ class Handler(SimpleHTTPRequestHandler):
             done = sum(1 for x in items if x["completed"])
             return self.send_json(200, {"items": items, "completed_count": done, "total_count": len(items)})
 
+        if path == "/api/account-summary":
+            user = get_session_user(self.headers)
+            if not user:
+                return self.send_json(401, {"error": "Login required"})
+            conn = sqlite3.connect(DB_PATH)
+            notes_c = conn.execute("SELECT COUNT(*) FROM notes WHERE email = ?", (user,)).fetchone()[0]
+            lib_c = conn.execute("SELECT COUNT(*) FROM library WHERE email = ?", (user,)).fetchone()[0]
+            prog_c = conn.execute("SELECT COUNT(*) FROM progress WHERE email = ? AND completed = 1", (user,)).fetchone()[0]
+            sec_r = conn.execute("SELECT seconds_studied FROM study_stats WHERE email = ?", (user,)).fetchone()
+            conn.close()
+            return self.send_json(200, {"email": user, "notes": notes_c, "bookmarks": lib_c, "completed": prog_c, "seconds_studied": sec_r[0] if sec_r else 0})
+
+        if path == "/api/community":
+            user = get_session_user(self.headers)
+            if not user:
+                return self.send_json(401, {"error": "Login required"})
+            conn = sqlite3.connect(DB_PATH)
+            rows = conn.execute("SELECT id, subject, message, created_at FROM community_posts ORDER BY id DESC LIMIT 30").fetchall()
+            conn.close()
+            return self.send_json(200, {"items": [{"id": r[0], "author": "Student", "subject": r[1], "message": r[2], "created_at": r[3]} for r in rows]})
+
         super().do_GET()
 
     def do_POST(self):
@@ -236,8 +273,8 @@ class Handler(SimpleHTTPRequestHandler):
 
         conn = sqlite3.connect(DB_PATH)
         if path == "/api/subscriptions":
-            name = (data.get("name") or "").strip()
-            topic = (data.get("topic") or name).strip()
+            name = (data.get("name") or "").strip()[:80]
+            topic = (data.get("topic") or name).strip()[:100]
             if name and is_study_safe(name):
                 conn.execute("INSERT OR IGNORE INTO subscriptions (email, name, topic) VALUES (?, ?, ?)", (user, name, topic))
                 conn.commit()
@@ -245,24 +282,24 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(200, {"ok": True})
 
         if path == "/api/library":
-            vid = (data.get("id") or "").strip()
+            vid = (data.get("id") or "").strip()[:20]
             if vid:
-                conn.execute("INSERT OR IGNORE INTO library (email, video_id, title, channel) VALUES (?, ?, ?, ?)", (user, vid, (data.get("title") or "Study Video").strip(), (data.get("channel") or "StudyTube").strip()))
+                conn.execute("INSERT OR IGNORE INTO library (email, video_id, title, channel) VALUES (?, ?, ?, ?)", (user, vid, (data.get("title") or "Study Video").strip()[:120], (data.get("channel") or "StudyTube").strip()[:60]))
                 conn.commit()
             conn.close()
             return self.send_json(200, {"ok": True})
 
         if path == "/api/history":
-            vid = (data.get("id") or "").strip()
+            vid = (data.get("id") or "").strip()[:20]
             if vid:
-                conn.execute("INSERT INTO history (email, video_id, title, watched_at) VALUES (?, ?, ?, ?)", (user, vid, (data.get("title") or "Study Video").strip(), int(time.time())))
+                conn.execute("INSERT INTO history (email, video_id, title, watched_at) VALUES (?, ?, ?, ?)", (user, vid, (data.get("title") or "Study Video").strip()[:120], int(time.time())))
                 conn.commit()
             conn.close()
             return self.send_json(200, {"ok": True})
 
         if path == "/api/notes":
-            title = (data.get("title") or "Study Note").strip()
-            body = (data.get("body") or "").strip()
+            title = (data.get("title") or "Study Note").strip()[:100]
+            body = (data.get("body") or "").strip()[:2000]
             if body:
                 conn.execute("INSERT INTO notes (email, title, body, updated_at) VALUES (?, ?, ?, ?)", (user, title, body, int(time.time())))
                 conn.commit()
@@ -270,15 +307,29 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(200, {"ok": True})
 
         if path == "/api/progress":
-            vid = (data.get("id") or "").strip()
+            vid = (data.get("id") or "").strip()[:20]
             if vid:
                 conn.execute(
-                    """
-                    INSERT INTO progress (email, video_id, title, completed, updated_at) VALUES (?, ?, ?, ?, ?)
-                    ON CONFLICT(email, video_id) DO UPDATE SET title=excluded.title, completed=excluded.completed, updated_at=excluded.updated_at
-                    """,
-                    (user, vid, (data.get("title") or "Study Video").strip(), 1 if data.get("completed") else 0, int(time.time())),
+                    "INSERT INTO progress (email, video_id, title, completed, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(email, video_id) DO UPDATE SET title=excluded.title, completed=excluded.completed, updated_at=excluded.updated_at",
+                    (user, vid, (data.get("title") or "Study Video").strip()[:120], 1 if data.get("completed") else 0, int(time.time())),
                 )
+                conn.commit()
+            conn.close()
+            return self.send_json(200, {"ok": True})
+
+        if path == "/api/ai-feedback":
+            prompt = (data.get("prompt") or "").strip()[:300]
+            rating = "needs_verification" if data.get("rating") == "needs_verification" else "helpful"
+            conn.execute("INSERT INTO ai_feedback (email, prompt, rating, created_at) VALUES (?, ?, ?, ?)", (user, prompt, rating, int(time.time())))
+            conn.commit()
+            conn.close()
+            return self.send_json(200, {"ok": True})
+
+        if path == "/api/community":
+            subj = (data.get("subject") or "General Study").strip()[:60]
+            msg = (data.get("message") or "").strip()[:500]
+            if msg and is_study_safe(msg):
+                conn.execute("INSERT INTO community_posts (email, subject, message, created_at) VALUES (?, ?, ?, ?)", (user, subj, msg, int(time.time())))
                 conn.commit()
             conn.close()
             return self.send_json(200, {"ok": True})
