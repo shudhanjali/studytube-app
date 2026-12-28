@@ -118,7 +118,7 @@ document.getElementById("logoutBtn")?.addEventListener("click", async () => {
 
 document.getElementById("privacyBtn")?.addEventListener("click", () => {
   feedGrid.style.display = "block";
-  feedGrid.innerHTML = `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:16px;background:#fff;"><h3>Privacy Policy & Offline Study</h3><p>StudyTube आपके Notes, Bookmarks, History और Progress को सुरक्षित रखता है। YouTube के DRM-protected वीडियो का सीधा offline download नहीं किया जाता; आप Notes और Bookmarks को ऑफ़लाइन/बाद में पढ़ने के लिए सेव कर सकते हैं।</p></div>`;
+  feedGrid.innerHTML = `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:16px;background:#fff;"><h3>Privacy Policy & Data Protection</h3><p>हर student का डेटा उसके अपने account तक सीमित है। API keys repo में नहीं रखी जातीं; DRM-protected वीडियो का offline download नहीं किया जाता।</p></div>`;
 });
 
 document.querySelectorAll(".cat-btn").forEach((b) => b.addEventListener("click", () => {
@@ -137,6 +137,9 @@ document.querySelectorAll(".nav-btn").forEach((btn) => btn.addEventListener("cli
   else if (currentTab === "notes") renderNotes();
   else if (currentTab === "quiz") renderQuiz();
   else if (currentTab === "progress") renderProgress();
+  else if (currentTab === "tutor") renderTutor();
+  else if (currentTab === "community") renderCommunity();
+  else if (currentTab === "dashboard") renderDashboard();
   else if (currentTab === "history") renderHistory();
   else if (currentTab === "shorts") loadFeed(q || "study learning shorts");
   else loadFeed(q || "study education learning");
@@ -218,11 +221,55 @@ async function renderProgress() {
   feedGrid.style.display = "block";
   const data = await fetch("/api/progress", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [], completed_count: 0, total_count: 0 }));
   const pct = data.total_count ? Math.round((data.completed_count / data.total_count) * 100) : 0;
+  feedGrid.innerHTML = `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:16px;background:#fff;"><h3>Course Progress: ${pct}% (${data.completed_count}/${data.total_count})</h3>${(data.items || []).map((p) => `<div style="padding:8px 0;border-bottom:1px solid #f1f5f9;">${p.completed ? "✅" : "⏳"} ${p.title}</div>`).join("")}</div>`;
+}
+
+function renderTutor() {
+  feedGrid.style.display = "block";
   feedGrid.innerHTML = `
     <div style="border:1px solid #e5e7eb;border-radius:10px;padding:16px;background:#fff;">
-      <h3>Course Progress: ${pct}% (${data.completed_count}/${data.total_count} completed)</h3>
-      ${(data.items || []).map((p) => `<div style="padding:8px 0;border-bottom:1px solid #f1f5f9;">${p.completed ? "✅" : "⏳"} ${p.title}</div>`).join("")}
+      <h3>AI Study Tutor (Verification Mode)</h3>
+      <input id="tutorPrompt" placeholder="कोई study सवाल पूछें..." style="width:100%;padding:8px;margin-bottom:8px;box-sizing:border-box;" />
+      <button id="askTutorBtn" style="padding:8px 14px;background:#2563EB;color:#fff;border:0;border-radius:6px;">Generate Study Plan</button>
+      <div id="tutorReply" style="margin-top:12px;padding:10px;background:#f8fafc;border-radius:8px;"></div>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button id="fbHelpful" style="padding:6px 10px;">Helpful ✓</button>
+        <button id="fbVerify" style="padding:6px 10px;">Needs Verification ⚠</button>
+      </div>
     </div>`;
+  let lastPrompt = "";
+  document.getElementById("askTutorBtn")?.addEventListener("click", () => {
+    lastPrompt = (document.getElementById("tutorPrompt")?.value || "").trim() || "Study topic";
+    document.getElementById("tutorReply").textContent = `"${lastPrompt}" के लिए सुझाव: 1) Basics/Notes पढ़ें 2) Lecture देखें 3) Practice MCQs हल करें। (कृपया textbook/syllabus से verify करें।)`;
+  });
+  const sendFb = (rating) => fetch("/api/ai-feedback", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ prompt: lastPrompt, rating }) });
+  document.getElementById("fbHelpful")?.addEventListener("click", () => sendFb("helpful"));
+  document.getElementById("fbVerify")?.addEventListener("click", () => sendFb("needs_verification"));
+}
+
+async function renderCommunity() {
+  feedGrid.style.display = "block";
+  const data = await fetch("/api/community", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] }));
+  feedGrid.innerHTML = `
+    <div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;background:#fff;margin-bottom:12px;">
+      <input id="commSubj" placeholder="Subject (जैसे: Maths, GK, Coding)" style="width:100%;padding:8px;margin-bottom:8px;box-sizing:border-box;" />
+      <textarea id="commMsg" rows="2" placeholder="Doubt या study tip लिखें..." style="width:100%;padding:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
+      <button id="postCommBtn" style="padding:8px 14px;background:#2563EB;color:#fff;border:0;border-radius:6px;">Post</button>
+    </div>
+    ${(data.items || []).map((p) => `<div style="border:1px solid #e5e7eb;border-radius:8px;padding:10px;background:#fff;margin-bottom:8px;"><b>[${p.subject}]</b> ${p.message}</div>`).join("")}`;
+  document.getElementById("postCommBtn")?.addEventListener("click", async () => {
+    const subject = (document.getElementById("commSubj")?.value || "Study").trim();
+    const message = (document.getElementById("commMsg")?.value || "").trim();
+    if (!message) return;
+    await fetch("/api/community", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ subject, message }) });
+    renderCommunity();
+  });
+}
+
+async function renderDashboard() {
+  feedGrid.style.display = "block";
+  const d = await fetch("/api/account-summary", { credentials: "include" }).then((r) => r.json()).catch(() => ({}));
+  feedGrid.innerHTML = `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:16px;background:#fff;"><h3>My Account Panel</h3><p>Account: ${d.email || ""}</p><p>Notes: ${d.notes || 0} | Bookmarks: ${d.bookmarks || 0} | Completed: ${d.completed || 0}</p><p>Total Study Time: ${formatHMS(d.seconds_studied || 0)}</p></div>`;
 }
 
 async function renderHistory() {
@@ -239,7 +286,6 @@ async function loadFeed(query) {
     feedGrid.innerHTML = `<p style="color:#dc2626;font-weight:600;">StudyTube में सिर्फ़ पढ़ाई से जुड़े टॉपिक ही allowed हैं।</p>`;
     return;
   }
-
   feedGrid.style.display = "grid";
   feedGrid.style.gridTemplateColumns = "repeat(auto-fill,minmax(260px,1fr))";
   feedGrid.innerHTML = "<p>Loading study videos...</p>";
@@ -271,12 +317,10 @@ async function loadFeed(query) {
     await fetch("/api/library", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ id: b.dataset.id, title: decodeURIComponent(b.dataset.title), channel: decodeURIComponent(b.dataset.channel) }) });
     b.textContent = "Saved ✓";
   }));
-
   feedGrid.querySelectorAll(".done-btn").forEach((b) => b.addEventListener("click", async () => {
     await fetch("/api/progress", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ id: b.dataset.id, title: decodeURIComponent(b.dataset.title), completed: true }) });
     b.textContent = "Done ✓";
   }));
-
   feedGrid.querySelectorAll(".yt-open-link").forEach((a) => a.addEventListener("click", () => {
     const item = { id: a.dataset.id, title: decodeURIComponent(a.dataset.title) };
     localStorage.setItem("st_last_video", JSON.stringify(item));
