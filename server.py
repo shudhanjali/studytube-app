@@ -142,7 +142,7 @@ class Handler(SimpleHTTPRequestHandler):
             conn.close()
             token = secrets.token_urlsafe(32)
             SESSIONS[token] = email
-            cookie_val = f"st_session={token}; Path=/; HttpOnly; SameSite=Lax; Secure"
+            cookie_val = f"st_session={token}; Path=/; HttpOnly; SameSite=Lax"
             return self.send_json(200, {"email": email}, [("Set-Cookie", cookie_val)])
 
         self.send_json(404, {"error": "Not found"})
