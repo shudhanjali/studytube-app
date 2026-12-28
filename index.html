@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>StudyTube</title>
+  <title>StudyTube — Study Platform</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#2563EB" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -39,17 +39,18 @@
 
     <main style="max-width:1040px;margin:16px auto;padding:0 16px;">
       <div style="display:flex;gap:8px;margin-bottom:10px;">
-        <input id="searchInput" type="text" placeholder="Search videos & shorts..." style="flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
+        <input id="searchInput" type="text" placeholder="कोई भी study टॉपिक सर्च करें (1 2 3 kids, GK, Maths, Science, Coding)..." style="flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
         <button id="searchBtn" type="button" style="padding:10px 16px;background:#2563EB;color:#fff;border:0;border-radius:8px;cursor:pointer;">Search</button>
       </div>
 
-      <!-- Study Categories -->
+      <!-- Broad Study Categories -->
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
-        <button type="button" class="cat-btn" data-q="Computer Science lecture" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">CS</button>
-        <button type="button" class="cat-btn" data-q="DBMS tutorial" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">DBMS</button>
-        <button type="button" class="cat-btn" data-q="DSA full course" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">DSA</button>
-        <button type="button" class="cat-btn" data-q="Mathematics lecture" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">Maths</button>
-        <button type="button" class="cat-btn" data-q="Science lecture" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">Science</button>
+        <button type="button" class="cat-btn" data-q="1 2 3 kids learning" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">Kids (1-2-3)</button>
+        <button type="button" class="cat-btn" data-q="school class study" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">School</button>
+        <button type="button" class="cat-btn" data-q="GK exam preparation" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">GK & Exams</button>
+        <button type="button" class="cat-btn" data-q="English grammar learning" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">Languages</button>
+        <button type="button" class="cat-btn" data-q="science maths explanation" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">Science & Maths</button>
+        <button type="button" class="cat-btn" data-q="computer programming tutorial" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">Tech & Coding</button>
       </div>
 
       <!-- Nav Tabs -->
@@ -57,7 +58,7 @@
         <button type="button" data-tab="home" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🏠</span><span>Home</span></button>
         <button type="button" data-tab="shorts" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>⚡</span><span>Shorts</span></button>
         <button type="button" data-tab="subscriptions" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📺</span><span>Subscriptions</span></button>
-        <button type="button" data-tab="library" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📚</span><span>Library</span></button>
+        <button type="button" data-tab="library" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📚</span><span>Bookmarks</span></button>
         <button type="button" data-tab="notes" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📝</span><span>Notes</span></button>
         <button type="button" data-tab="quiz" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🧠</span><span>Quiz</span></button>
         <button type="button" data-tab="progress" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📊</span><span>Progress</span></button>
