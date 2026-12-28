@@ -38,12 +38,11 @@
     </header>
 
     <main style="max-width:1040px;margin:16px auto;padding:0 16px;">
-      <div style="display:flex;gap:8px;margin-bottom:10px;">
-        <input id="searchInput" type="text" placeholder="कोई भी study टॉपिक सर्च करें (1 2 3 kids, GK, Maths, Science, Coding)..." style="flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
+      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+        <input id="searchInput" type="text" placeholder="कोई भी study टॉपिक सर्च करें (1 2 3 kids, GK, Maths, Science, Coding)..." style="flex:1;min-width:220px;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
         <button id="searchBtn" type="button" style="padding:10px 16px;background:#2563EB;color:#fff;border:0;border-radius:8px;cursor:pointer;">Search</button>
       </div>
 
-      <!-- Broad Study Categories -->
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
         <button type="button" class="cat-btn" data-q="1 2 3 kids learning" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">Kids (1-2-3)</button>
         <button type="button" class="cat-btn" data-q="school class study" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">School</button>
@@ -53,25 +52,25 @@
         <button type="button" class="cat-btn" data-q="computer programming tutorial" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;cursor:pointer;font-size:12px;">Tech & Coding</button>
       </div>
 
-      <!-- Nav Tabs -->
       <nav style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;">
         <button type="button" data-tab="home" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🏠</span><span>Home</span></button>
         <button type="button" data-tab="shorts" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>⚡</span><span>Shorts</span></button>
-        <button type="button" data-tab="subscriptions" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📺</span><span>Subscriptions</span></button>
+        <button type="button" data-tab="subscriptions" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📺</span><span>Subs</span></button>
         <button type="button" data-tab="library" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📚</span><span>Bookmarks</span></button>
         <button type="button" data-tab="notes" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📝</span><span>Notes</span></button>
         <button type="button" data-tab="quiz" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🧠</span><span>Quiz</span></button>
         <button type="button" data-tab="progress" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>📊</span><span>Progress</span></button>
+        <button type="button" data-tab="tutor" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🤖</span><span>AI Tutor</span></button>
+        <button type="button" data-tab="community" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>👥</span><span>Community</span></button>
+        <button type="button" data-tab="dashboard" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🛡️</span><span>My Panel</span></button>
         <button type="button" data-tab="history" class="nav-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;"><span>🕒</span><span>History</span></button>
       </nav>
 
-      <!-- Continue Watching Banner -->
       <div id="continueBanner" style="display:none;padding:10px 14px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:8px;margin-bottom:14px;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
         <span id="continueText" style="font-size:13px;"></span>
         <button id="continueBtn" type="button" style="padding:6px 12px;background:#2563EB;color:#fff;border:0;border-radius:6px;cursor:pointer;">Continue Watching</button>
       </div>
 
-      <!-- Shorts Custom Timer -->
       <section style="padding:14px;border:1px solid #e5e7eb;border-radius:10px;margin-bottom:16px;background:#f8fafc;">
         <strong>Shorts Timer (HH:MM:SS):</strong>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">
