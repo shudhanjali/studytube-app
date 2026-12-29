@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import hmac
+import html as html_lib
 import json
 import os
 import random
@@ -489,14 +490,33 @@ class Handler(SimpleHTTPRequestHandler):
                 html = resp.read().decode("utf-8", errors="ignore")
         except Exception:
             return []
-        ids = []
-        for vid in re.findall(r'"videoId":"([a-zA-Z0-9_-]{11})"', html):
-            if vid not in ids:
-                ids.append(vid)
-            if len(ids) >= 12:
+
+        items = []
+        seen = set()
+        pattern = re.compile(
+            r'"videoId":"([a-zA-Z0-9_-]{11})".{0,1400}?"title":\{"runs":\[\{"text":"([^"]+)"\}.{0,1400}?"longBylineText":\{"runs":\[\{"text":"([^"]+)"\}',
+            re.S,
+        )
+        for vid, raw_title, raw_channel in pattern.findall(html):
+            if vid in seen:
+                continue
+            seen.add(vid)
+            title = html_lib.unescape(raw_title).strip()
+            channel = html_lib.unescape(raw_channel).strip() or "Study Channel"
+            items.append({"id": vid, "title": title, "channel": channel})
+            if len(items) >= 12:
                 break
-        label = "Short" if shorts_only else "Lecture"
-        return [{"id": vid, "title": f"{base} — {label}", "channel": "StudyTube"} for vid in ids]
+
+        if not items:
+            for vid in re.findall(r'"videoId":"([a-zA-Z0-9_-]{11})"', html):
+                if vid in seen:
+                    continue
+                seen.add(vid)
+                label = "Short" if shorts_only else "Lecture"
+                items.append({"id": vid, "title": f"{base} — {label}", "channel": f"{base} Channel"})
+                if len(items) >= 12:
+                    break
+        return items
 
 
 if __name__ == "__main__":
