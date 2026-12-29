@@ -256,11 +256,10 @@ async function renderSubscriptions(filterQ = "") {
 
   feedGrid.innerHTML = `
     <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
-      <input id="newChannelInput" type="text" placeholder="College या study चैनल का नाम लिखें (जैसे: GATE Wallah, NPTEL)" style="flex:1;min-width:220px;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
+      <input id="newChannelInput" type="text" placeholder="चैनल का नाम लिखें (जैसे: GATE Wallah, NPTEL)" style="flex:1;min-width:220px;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
       <button id="addChannelBtn" type="button" style="padding:10px 14px;background:#dc2626;color:#fff;border:0;border-radius:8px;cursor:pointer;">Subscribe</button>
     </div>
-    ${subs.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">${subs.map((ch) => `<span style="background:#fff;border:1px solid #cbd5e1;padding:6px 10px;border-radius:999px;font-size:13px;">📺 ${ch.name} <button class="remove-sub-btn" data-id="${ch.id}" style="border:0;background:none;color:#dc2626;cursor:pointer;font-weight:700;">×</button></span>`).join("")}</div>` : `<div style="border:1px dashed #cbd5e1;border-radius:10px;padding:18px;background:#fff;color:#475569;margin-bottom:16px;">अभी कोई चैनल subscribe नहीं है। ऊपर नाम लिखकर Subscribe करें।</div>`}
-    <h3 style="margin:0 0 12px;">Latest from Subscriptions</h3>
+    ${subs.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">${subs.map((ch) => `<span style="background:#fff;border:1px solid #cbd5e1;padding:6px 10px;border-radius:999px;font-size:13px;">📺 ${ch.name} <button class="remove-sub-btn" data-id="${ch.id}" style="border:0;background:none;color:#dc2626;cursor:pointer;font-weight:700;">×</button></span>`).join("")}</div>` : ""}
     <div id="subsVideoGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;">
       ${latestVideos.map((v) => videoCardHTML(v, subs[0]?.topic || "study")).join("")}
     </div>`;
@@ -285,14 +284,14 @@ async function renderShortsFrame() {
   if (!shortsList.length) return (feedGrid.innerHTML = "<p>कोई study short नहीं मिला।</p>");
   shortIndex = ((shortIndex % shortsList.length) + shortsList.length) % shortsList.length;
   const v = shortsList[shortIndex];
-  const autoOn = localStorage.getItem("st_shorts_auto") !== "0";
+  const autoOn = localStorage.getItem("st_shorts_auto") === "1";
 
   feedGrid.innerHTML = `
     <div style="max-width:440px;margin:0 auto;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden;background:#0f172a;color:#fff;">
       <div style="padding:10px 14px;display:flex;justify-content:space-between;align-items:center;font-size:13px;background:#1e293b;">
-        <span>⚡ Study Shorts (${shortIndex + 1}/${shortsList.length})</span>
+        <span>⚡ Shorts (${shortIndex + 1}/${shortsList.length})</span>
         <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-          <input id="autoNextChk" type="checkbox" ${autoOn ? "checked" : ""} /> Auto-Next (45s)
+          <input id="autoNextChk" type="checkbox" ${autoOn ? "checked" : ""} /> Auto-Next
         </label>
       </div>
       <iframe width="100%" height="520" src="https://www.youtube.com/embed/${v.id}?autoplay=1&rel=0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
@@ -327,7 +326,7 @@ async function renderShortsFrame() {
 
 async function loadShortsPlayer(query) {
   feedGrid.style.display = "block";
-  feedGrid.innerHTML = "<p>Loading Study Shorts...</p>";
+  feedGrid.innerHTML = "<p>Loading Shorts...</p>";
   const res = await fetch(`/api/shorts?q=${encodeURIComponent(query)}`, { credentials: "include" });
   if (res.status === 401) return showAuth("पहले Login करें।");
   const data = await res.json().catch(() => ({ items: [] }));
@@ -341,9 +340,8 @@ async function renderLibrary(filterQ = "") {
   feedGrid.style.gridTemplateColumns = "repeat(auto-fill,minmax(270px,1fr))";
   const data = await fetch("/api/library", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] }));
   const saved = (data.items || []).filter((v) => !filterQ || `${v.title} ${v.channel}`.toLowerCase().includes(filterQ.toLowerCase()));
-  if (!saved.length) return (feedGrid.innerHTML = "<p>Bookmarks खाली हैं।</p>");
-  feedGrid.innerHTML = saved.map((v) => `<div style="border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;"><iframe width="100%" height="170" src="https://www.youtube.com/embed/${v.id}" allowfullscreen></iframe><div style="padding:10px;"><b>${v.title}</b><div style="margin-top:8px;display:flex;gap:8px;"><a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">YouTube</a><button class="remove-lib-btn" data-id="${v.id}">Remove</button></div></div></div>`).join("");
-  feedGrid.querySelectorAll(".remove-lib-btn").forEach((b) => b.addEventListener("click", async () => { await fetch(`/api/library?id=${b.dataset.id}`, { method: "DELETE", credentials: "include" }); renderLibrary(filterQ); }));
+  if (!saved.length) return (feedGrid.innerHTML = "<p>No bookmarks yet.</p>");
+  feedGrid.innerHTML = saved.map((v) => `<a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;display:block;"><img src="https://img.youtube.com/vi/${v.id}/hqdefault.jpg" style="width:100%;height:160px;object-fit:cover;display:block;" /><div style="padding:10px;font-weight:600;">${v.title}</div></a>`).join("");
 }
 
 async function renderHistory(filterQ = "") {
@@ -353,7 +351,7 @@ async function renderHistory(filterQ = "") {
   feedGrid.innerHTML = `
     <h2 style="margin:0 0 12px;">Watch history</h2>
     <div style="font-weight:700;margin-bottom:10px;">Today</div>
-    ${items.length ? items.map((v) => `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;margin-bottom:10px;background:#fff;display:flex;justify-content:space-between;align-items:center;gap:10px;"><span>🕒 ${v.title}</span><a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">Watch</a></div>`).join("") : "<p>अभी तक कोई history नहीं है।</p>"}`;
+    ${items.length ? items.map((v) => `<a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;display:flex;gap:12px;align-items:center;border:1px solid #e5e7eb;border-radius:10px;padding:10px;margin-bottom:10px;background:#fff;"><img src="https://img.youtube.com/vi/${v.id}/mqdefault.jpg" style="width:140px;height:80px;object-fit:cover;border-radius:6px;" /><div style="font-weight:600;">${v.title}</div></a>`).join("") : "<p>No watch history yet.</p>"}`;
 }
 
 async function renderDashboard() {
@@ -369,12 +367,12 @@ async function renderDashboard() {
       <div style="color:#475569;font-size:14px;">Notes: ${summary.notes || 0} • Bookmarks: ${summary.bookmarks || 0} • Completed: ${summary.completed || 0} • Study Time: ${formatHMS(summary.seconds_studied || 0)}</div>
     </div>
     <h3 style="margin:0 0 10px;">History</h3>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-bottom:18px;">
-      ${(hist.slice(0, 6).map((v) => `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;background:#fff;"><b>${v.title}</b><div style="margin-top:6px;"><a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">Open</a></div></div>`).join("")) || "<p>No history</p>"}
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-bottom:18px;">
+      ${(hist.slice(0, 6).map((v) => `<a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;display:block;"><img src="https://img.youtube.com/vi/${v.id}/mqdefault.jpg" style="width:100%;height:125px;object-fit:cover;display:block;" /><div style="padding:8px;font-size:13px;font-weight:600;">${v.title}</div></a>`).join("")) || "<p>No history</p>"}
     </div>
     <h3 style="margin:0 0 10px;">Bookmarks / Playlists</h3>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;">
-      ${(lib.slice(0, 6).map((v) => `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;background:#fff;"><b>${v.title}</b><div style="margin-top:6px;"><a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">Open</a></div></div>`).join("")) || "<p>No bookmarks</p>"}
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;">
+      ${(lib.slice(0, 6).map((v) => `<a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;display:block;"><img src="https://img.youtube.com/vi/${v.id}/mqdefault.jpg" style="width:100%;height:125px;object-fit:cover;display:block;" /><div style="padding:8px;font-size:13px;font-weight:600;">${v.title}</div></a>`).join("")) || "<p>No bookmarks</p>"}
     </div>`;
 }
 
