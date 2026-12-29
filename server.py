@@ -271,7 +271,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not user:
                 return self.send_json(401, {"error": "Login required"})
             conn = sqlite3.connect(DB_PATH)
-            rows = conn.execute("SELECT video_id, title, watched_at FROM history WHERE email = ? ORDER BY id DESC LIMIT 30", (user,)).fetchall()
+            rows = conn.execute("SELECT video_id, title, watched_at FROM history WHERE email = ? ORDER BY id DESC LIMIT 200", (user,)).fetchall()
             conn.close()
             return self.send_json(200, {"items": [{"id": r[0], "title": r[1], "watched_at": r[2]} for r in rows]})
 
@@ -312,7 +312,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not user:
                 return self.send_json(401, {"error": "Login required"})
             conn = sqlite3.connect(DB_PATH)
-            rows = conn.execute("SELECT id, subject, message, created_at FROM community_posts ORDER BY id DESC LIMIT 30").fetchall()
+            rows = conn.execute("SELECT id, subject, message, created_at FROM community_posts ORDER BY id DESC LIMIT 200").fetchall()
             conn.close()
             return self.send_json(200, {"items": [{"id": r[0], "author": "Student", "subject": r[1], "message": r[2], "created_at": r[3]} for r in rows]})
 
@@ -373,7 +373,7 @@ class Handler(SimpleHTTPRequestHandler):
 
         if path == "/api/quiz-generate":
             topic = (data.get("topic") or "General Study").strip()[:80]
-            count = max(1, min(15, int(data.get("count") or 10)))
+            count = max(1, min(25, int(data.get("count") or 10)))
             offset = max(0, int(data.get("offset") or 0))
             if not is_study_safe(topic):
                 return self.send_json(200, {"blocked": True, "items": []})
@@ -480,42 +480,59 @@ class Handler(SimpleHTTPRequestHandler):
         conn.close()
         self.send_json(200, {"ok": True})
 
+    def _fetch_yt_html(self, url):
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                "Accept-Language": "en-US,en;q=0.9,hi;q=0.8",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=14) as resp:
+                return resp.read().decode("utf-8", errors="ignore")
+        except Exception:
+            return ""
+
     def search_yt(self, query, shorts_only=False):
         base = query if query else "study education learning"
-        search_q = f"{base} #shorts" if shorts_only else f"{base} lecture tutorial"
-        url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote(search_q)
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        try:
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                html = resp.read().decode("utf-8", errors="ignore")
-        except Exception:
-            return []
+        variants = (
+            [f"{base} #shorts", f"{base} shorts", f"{base} short video"]
+            if shorts_only
+            else [f"{base} lecture tutorial", f"{base} full course", f"{base} explanation"]
+        )
 
         items = []
         seen = set()
         pattern = re.compile(
-            r'"videoId":"([a-zA-Z0-9_-]{11})".{0,1400}?"title":\{"runs":\[\{"text":"([^"]+)"\}.{0,1400}?"longBylineText":\{"runs":\[\{"text":"([^"]+)"\}',
+            r'"videoId":"([a-zA-Z0-9_-]{11})".{0,1600}?"title":\{"runs":\[\{"text":"([^"]+)"\}.{0,1600}?"longBylineText":\{"runs":\[\{"text":"([^"]+)"\}',
             re.S,
         )
-        for vid, raw_title, raw_channel in pattern.findall(html):
-            if vid in seen:
-                continue
-            seen.add(vid)
-            title = html_lib.unescape(raw_title).strip()
-            channel = html_lib.unescape(raw_channel).strip() or "Study Channel"
-            items.append({"id": vid, "title": title, "channel": channel})
-            if len(items) >= 12:
-                break
 
-        if not items:
-            for vid in re.findall(r'"videoId":"([a-zA-Z0-9_-]{11})"', html):
+        for search_q in variants:
+            url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote(search_q)
+            html = self._fetch_yt_html(url)
+            if not html:
+                continue
+
+            matched_any = False
+            for vid, raw_title, raw_channel in pattern.findall(html):
                 if vid in seen:
                     continue
                 seen.add(vid)
-                label = "Short" if shorts_only else "Lecture"
-                items.append({"id": vid, "title": f"{base} — {label}", "channel": f"{base} Channel"})
-                if len(items) >= 12:
-                    break
+                matched_any = True
+                title = html_lib.unescape(raw_title).strip()
+                channel = html_lib.unescape(raw_channel).strip() or "Study Channel"
+                items.append({"id": vid, "title": title, "channel": channel})
+
+            if not matched_any:
+                for vid in re.findall(r'"videoId":"([a-zA-Z0-9_-]{11})"', html):
+                    if vid in seen:
+                        continue
+                    seen.add(vid)
+                    label = "Short" if shorts_only else "Lecture"
+                    items.append({"id": vid, "title": f"{base} — {label}", "channel": f"{base} Channel"})
+
         return items
 
 
