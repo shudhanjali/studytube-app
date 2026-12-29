@@ -10,6 +10,9 @@ let studiedDelta = 0;
 let totalStudiedSeconds = 0;
 let totalQuizAnswered = 0;
 let totalQuizCorrect = 0;
+let shortsList = [];
+let shortIndex = 0;
+let shortAutoTimer = null;
 
 const BLOCKED_CLIENT = ["song", "songs", "music", "movie", "trailer", "comedy", "funny", "roast", "gaming", "gameplay", "vlog", "dance"];
 
@@ -19,7 +22,7 @@ const QUIZ_BANK = [
   { q: "12 × 8 कितना होता है?", opts: ["84", "92", "96", "104"], ans: 2 },
   { q: "Binary Search की time complexity क्या है?", opts: ["O(n)", "O(n^2)", "O(log n)", "O(1)"], ans: 2 },
   { q: "HTTP में 404 status का क्या अर्थ है?", opts: ["OK", "Not Found", "Created", "Forbidden"], ans: 1 },
-  { q: "प्रकाश संश्लेषण (Photosynthesis) में कौन-सी गैस निकलती है?", opts: ["CO2", "Oxygen", "Nitrogen", "Hydrogen"], ans: 1 },
+  { q: "प्रकाश संश्लेषण में कौन-सी गैस निकलती है?", opts: ["CO2", "Oxygen", "Nitrogen", "Hydrogen"], ans: 1 },
   { q: "HTML में link बनाने के लिए कौन-सा tag है?", opts: ["<p>", "<a>", "<div>", "<span>"], ans: 1 },
   { q: "संविधान सभा के अध्यक्ष कौन थे?", opts: ["डॉ. राजेंद्र प्रसाद", "महात्मा गांधी", "सरदार पटेल", "नेहरू"], ans: 0 },
   { q: "1 KB में कितने bytes होते हैं (binary)?", opts: ["1000", "1024", "512", "2048"], ans: 1 },
@@ -37,6 +40,13 @@ function updateStudyBadge() {
   if (badge) badge.textContent = `Studied: ${formatHMS(totalStudiedSeconds)}`;
 }
 
+function clearShortAutoTimer() {
+  if (shortAutoTimer) {
+    clearTimeout(shortAutoTimer);
+    shortAutoTimer = null;
+  }
+}
+
 function renderContinueBanner() {
   const banner = document.getElementById("continueBanner");
   const text = document.getElementById("continueText");
@@ -48,8 +58,9 @@ function renderContinueBanner() {
     banner.style.display = "flex";
     text.textContent = `Continue Watching: ${last.title}`;
     btn.onclick = () => {
+      clearShortAutoTimer();
       feedGrid.style.display = "block";
-      feedGrid.innerHTML = `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;background:#fff;"><h3>${last.title}</h3><iframe width="100%" height="300" src="https://www.youtube.com/embed/${last.id}" allowfullscreen></iframe></div>`;
+      feedGrid.innerHTML = `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;background:#fff;"><h3>${last.title}</h3><iframe width="100%" height="320" src="https://www.youtube.com/embed/${last.id}?autoplay=1" allow="autoplay; encrypted-media" allowfullscreen></iframe></div>`;
     };
   } catch {}
 }
@@ -99,6 +110,7 @@ function showApp(email, studiedSec = 0) {
 }
 
 function showAuth(msg = "") {
+  clearShortAutoTimer();
   appShell.style.display = "none";
   authGate.style.display = "block";
   authMsg.textContent = msg;
@@ -127,17 +139,20 @@ document.getElementById("logoutBtn")?.addEventListener("click", async () => {
 });
 
 document.getElementById("privacyBtn")?.addEventListener("click", () => {
+  clearShortAutoTimer();
   feedGrid.style.display = "block";
   feedGrid.innerHTML = `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:16px;background:#fff;"><h3>Privacy Policy & Data Protection</h3><p>हर student का डेटा उसके अपने account तक सीमित है। API keys repo में नहीं रखी जातीं; DRM-protected वीडियो का offline download नहीं किया जाता।</p></div>`;
 });
 
 document.querySelectorAll(".cat-btn").forEach((b) => b.addEventListener("click", () => {
+  clearShortAutoTimer();
   currentTab = "home"; highlightTab("home");
   document.getElementById("searchInput").value = b.dataset.q || "";
   loadFeed(b.dataset.q || "study education learning");
 }));
 
 function openTab(tab, filterQuery = "") {
+  clearShortAutoTimer();
   currentTab = tab || "home";
   highlightTab(currentTab);
   const q = (filterQuery || document.getElementById("searchInput")?.value || "").trim();
@@ -150,7 +165,7 @@ function openTab(tab, filterQuery = "") {
   else if (currentTab === "community") renderCommunity(q);
   else if (currentTab === "dashboard") renderDashboard();
   else if (currentTab === "history") renderHistory(q);
-  else if (currentTab === "shorts") loadFeed(q || "study learning shorts");
+  else if (currentTab === "shorts") loadShortsPlayer(q || "study shorts");
   else loadFeed(q || "study education learning");
 }
 
@@ -159,26 +174,109 @@ document.querySelectorAll(".nav-btn").forEach((btn) => btn.addEventListener("cli
   openTab(btn.dataset.tab || "home");
 }));
 
+async function subscribeChannel(name, topic) {
+  const cleanName = (name || "").trim();
+  if (!cleanName) return;
+  await fetch("/api/subscriptions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ name: cleanName, topic: (topic || cleanName).trim() }),
+  });
+}
+
 async function renderSubscriptions(filterQ = "") {
   feedGrid.style.display = "block";
   const data = await fetch("/api/subscriptions", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] }));
   const subs = (data.items || []).filter((ch) => !filterQ || `${ch.name} ${ch.topic}`.toLowerCase().includes(filterQ.toLowerCase()));
   feedGrid.innerHTML = `
     <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
-      <input id="newChannelInput" type="text" placeholder="नया study चैनल या विषय जोड़ें" style="flex:1;min-width:200px;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
-      <button id="addChannelBtn" type="button" style="padding:10px 14px;background:#2563EB;color:#fff;border:0;border-radius:8px;">Subscribe</button>
+      <input id="newChannelInput" type="text" placeholder="College या study चैनल का नाम लिखें (जैसे: Gate Smashers, NPTEL)" style="flex:1;min-width:220px;padding:10px;border:1px solid #cbd5e1;border-radius:8px;" />
+      <button id="addChannelBtn" type="button" style="padding:10px 14px;background:#dc2626;color:#fff;border:0;border-radius:8px;cursor:pointer;">Subscribe</button>
     </div>
+    ${!subs.length ? `<div style="border:1px dashed #cbd5e1;border-radius:10px;padding:18px;background:#fff;color:#475569;">अभी कोई चैनल subscribe नहीं है। ऊपर नाम लिखकर Subscribe करें या Home/Shorts के वीडियो से Subscribe करें।</div>` : `
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;">
-      ${subs.map((ch) => `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:14px;background:#fff;"><b>📺 ${ch.name}</b><div style="color:#64748b;font-size:13px;margin:4px 0 10px;">${ch.topic}</div><button class="open-sub-btn" data-topic="${ch.topic}" style="padding:6px 10px;background:#2563EB;color:#fff;border:0;border-radius:6px;">देखें</button> <button class="remove-sub-btn" data-id="${ch.id}" style="padding:6px 10px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;">Remove</button></div>`).join("")}
-    </div>`;
+      ${subs.map((ch) => `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:14px;background:#fff;"><b>📺 ${ch.name}</b><div style="color:#64748b;font-size:13px;margin:4px 0 10px;">${ch.topic}</div><button class="open-sub-btn" data-topic="${ch.topic}" style="padding:6px 10px;background:#2563EB;color:#fff;border:0;border-radius:6px;cursor:pointer;">Videos देखें</button> <button class="remove-sub-btn" data-id="${ch.id}" style="padding:6px 10px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;cursor:pointer;">Unsubscribe</button></div>`).join("")}
+    </div>`}`;
   document.getElementById("addChannelBtn")?.addEventListener("click", async () => {
     const val = (document.getElementById("newChannelInput")?.value || "").trim();
     if (!val) return;
-    await fetch("/api/subscriptions", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ name: val, topic: val }) });
+    await subscribeChannel(val, val);
     renderSubscriptions(filterQ);
   });
   feedGrid.querySelectorAll(".open-sub-btn").forEach((b) => b.addEventListener("click", () => { currentTab = "home"; highlightTab("home"); loadFeed(b.dataset.topic); }));
   feedGrid.querySelectorAll(".remove-sub-btn").forEach((b) => b.addEventListener("click", async () => { await fetch(`/api/subscriptions?id=${b.dataset.id}`, { method: "DELETE", credentials: "include" }); renderSubscriptions(filterQ); }));
+}
+
+async function renderShortsFrame() {
+  clearShortAutoTimer();
+  feedGrid.style.display = "block";
+  if (!shortsList.length) {
+    feedGrid.innerHTML = "<p>कोई study short नहीं मिला।</p>";
+    return;
+  }
+  shortIndex = ((shortIndex % shortsList.length) + shortsList.length) % shortsList.length;
+  const v = shortsList[shortIndex];
+  const autoOn = localStorage.getItem("st_shorts_auto") !== "0";
+
+  feedGrid.innerHTML = `
+    <div style="max-width:440px;margin:0 auto;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden;background:#0f172a;color:#fff;">
+      <div style="padding:10px 14px;display:flex;justify-content:space-between;align-items:center;font-size:13px;background:#1e293b;">
+        <span>⚡ Study Shorts (${shortIndex + 1}/${shortsList.length})</span>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input id="autoNextChk" type="checkbox" ${autoOn ? "checked" : ""} /> Auto-Next (45s)
+        </label>
+      </div>
+      <iframe width="100%" height="520" src="https://www.youtube.com/embed/${v.id}?autoplay=1&rel=0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+      <div style="padding:12px;background:#fff;color:#0f172a;">
+        <div style="font-weight:700;margin-bottom:8px;">${v.title}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="prevShortBtn" type="button" style="padding:8px 12px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;cursor:pointer;">⬆ Prev</button>
+          <button id="nextShortBtn" type="button" style="flex:1;padding:8px 12px;background:#2563EB;color:#fff;border:0;border-radius:8px;cursor:pointer;font-weight:600;">⬇ Next Short</button>
+          <button id="subShortBtn" type="button" style="padding:8px 12px;background:#dc2626;color:#fff;border:0;border-radius:8px;cursor:pointer;">Subscribe</button>
+          <button id="saveShortBtn" type="button" style="padding:8px 12px;border:1px solid #2563EB;color:#2563EB;background:#fff;border-radius:8px;cursor:pointer;">Bookmark</button>
+        </div>
+      </div>
+    </div>`;
+
+  localStorage.setItem("st_last_video", JSON.stringify({ id: v.id, title: v.title }));
+  renderContinueBanner();
+  fetch("/api/history", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ id: v.id, title: v.title }) }).catch(() => {});
+
+  const chk = document.getElementById("autoNextChk");
+  chk?.addEventListener("change", () => {
+    localStorage.setItem("st_shorts_auto", chk.checked ? "1" : "0");
+    renderShortsFrame();
+  });
+
+  if (autoOn) {
+    shortAutoTimer = setTimeout(() => {
+      shortIndex += 1;
+      renderShortsFrame();
+    }, 45000);
+  }
+
+  document.getElementById("prevShortBtn")?.addEventListener("click", () => { shortIndex -= 1; renderShortsFrame(); });
+  document.getElementById("nextShortBtn")?.addEventListener("click", () => { shortIndex += 1; renderShortsFrame(); });
+  document.getElementById("subShortBtn")?.addEventListener("click", async (e) => {
+    await subscribeChannel(v.channel || "StudyTube Shorts", v.title);
+    e.target.textContent = "Subscribed ✓";
+  });
+  document.getElementById("saveShortBtn")?.addEventListener("click", async (e) => {
+    await fetch("/api/library", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ id: v.id, title: v.title, channel: v.channel || "StudyTube" }) });
+    e.target.textContent = "Saved ✓";
+  });
+}
+
+async function loadShortsPlayer(query) {
+  feedGrid.style.display = "block";
+  feedGrid.innerHTML = "<p>Loading Study Shorts...</p>";
+  const res = await fetch(`/api/shorts?q=${encodeURIComponent(query)}`, { credentials: "include" });
+  if (res.status === 401) return showAuth("पहले Login करें।");
+  const data = await res.json().catch(() => ({ items: [] }));
+  shortsList = data.items || [];
+  shortIndex = 0;
+  renderShortsFrame();
 }
 
 async function renderLibrary(filterQ = "") {
@@ -186,7 +284,7 @@ async function renderLibrary(filterQ = "") {
   feedGrid.style.gridTemplateColumns = "repeat(auto-fill,minmax(260px,1fr))";
   const data = await fetch("/api/library", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] }));
   const saved = (data.items || []).filter((v) => !filterQ || `${v.title} ${v.channel}`.toLowerCase().includes(filterQ.toLowerCase()));
-  if (!saved.length) return (feedGrid.innerHTML = "<p>Bookmarks खाली हैं या filter से मैच नहीं हुआ।</p>");
+  if (!saved.length) return (feedGrid.innerHTML = "<p>Bookmarks खाली हैं।</p>");
   feedGrid.innerHTML = saved.map((v) => `<div style="border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;"><iframe width="100%" height="170" src="https://www.youtube.com/embed/${v.id}" allowfullscreen></iframe><div style="padding:10px;"><b>${v.title}</b><div style="margin-top:8px;display:flex;gap:8px;"><a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">YouTube</a><button class="remove-lib-btn" data-id="${v.id}">Remove</button></div></div></div>`).join("");
   feedGrid.querySelectorAll(".remove-lib-btn").forEach((b) => b.addEventListener("click", async () => { await fetch(`/api/library?id=${b.dataset.id}`, { method: "DELETE", credentials: "include" }); renderLibrary(filterQ); }));
 }
@@ -227,10 +325,7 @@ async function fetchMoreQuizQuestions(topic, count = 10, replace = false) {
     return;
   }
   const added = d.items || [];
-  if (!added.length) {
-    if (st) st.textContent = "नए सवाल नहीं मिल पाए।";
-    return;
-  }
+  if (!added.length) return;
   quizQuestions = replace ? added : [...quizQuestions, ...added];
   renderQuiz(topic, false);
 }
@@ -245,7 +340,7 @@ function renderQuiz(topic = "General Study", autoGenerate = false) {
           <div style="font-size:12px;color:#475569;">Total Answered: ${totalQuizAnswered} | Correct: ${totalQuizCorrect}</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <input id="quizTopicInput" value="${topic}" placeholder="Topic सर्च करें (SQL, DSA, GK, Maths)..." style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;" />
+          <input id="quizTopicInput" value="${topic}" placeholder="Topic सर्च करें..." style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;" />
           <button id="searchQuizBtn" type="button" style="padding:7px 12px;background:#0f766e;color:#fff;border:0;border-radius:6px;cursor:pointer;">New Topic Quiz</button>
           <button id="genMoreQuizBtn" type="button" style="padding:7px 12px;background:#2563EB;color:#fff;border:0;border-radius:6px;cursor:pointer;">+10 More Questions</button>
           <button id="resetQuizBtn" type="button" style="padding:7px 12px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;cursor:pointer;">Reset</button>
@@ -268,26 +363,19 @@ function renderQuiz(topic = "General Study", autoGenerate = false) {
     const qTopic = (document.getElementById("quizTopicInput")?.value || "General Study").trim();
     fetchMoreQuizQuestions(qTopic, 10, true);
   });
-
   document.getElementById("genMoreQuizBtn")?.addEventListener("click", () => {
     const qTopic = (document.getElementById("quizTopicInput")?.value || "General Study").trim();
     fetchMoreQuizQuestions(qTopic, 10, false);
   });
-
   document.getElementById("resetQuizBtn")?.addEventListener("click", () => {
     quizQuestions = [...QUIZ_BANK];
     renderQuiz("General Study", false);
   });
-
   document.getElementById("submitQuizBtn")?.addEventListener("click", async () => {
-    let score = 0;
-    let answered = 0;
+    let score = 0, answered = 0;
     quizQuestions.forEach((item, idx) => {
       const picked = document.querySelector(`input[name="q${idx}"]:checked`);
-      if (picked) {
-        answered += 1;
-        if (Number(picked.value) === item.ans) score += 1;
-      }
+      if (picked) { answered += 1; if (Number(picked.value) === item.ans) score += 1; }
     });
     totalQuizAnswered += answered;
     totalQuizCorrect += score;
@@ -321,11 +409,8 @@ function renderTutor(prefill = "") {
         <span id="fbStatus" style="font-size:12px;color:#16a34a;"></span>
       </div>
     </div>`;
-  let lastPrompt = "";
-  let lastReply = "";
-  const replyBox = document.getElementById("tutorReply");
-  const fbStatus = document.getElementById("fbStatus");
-
+  let lastPrompt = "", lastReply = "";
+  const replyBox = document.getElementById("tutorReply"), fbStatus = document.getElementById("fbStatus");
   document.getElementById("askTutorBtn")?.addEventListener("click", async () => {
     lastPrompt = (document.getElementById("tutorPrompt")?.value || "").trim();
     if (!lastPrompt) return (replyBox.textContent = "पहले कोई study सवाल लिखें।");
@@ -335,13 +420,11 @@ function renderTutor(prefill = "") {
     lastReply = d.reply || "जवाब नहीं मिल पाया।";
     replyBox.textContent = lastReply;
   });
-
   document.getElementById("saveTutorNoteBtn")?.addEventListener("click", async () => {
     if (!lastReply) return (fbStatus.textContent = "पहले जवाब generate करें।");
     await fetch("/api/notes", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ title: `AI Tutor: ${lastPrompt || "Study"}`, body: lastReply }) });
     fbStatus.textContent = "Note में सेव हो गया ✓";
   });
-
   const sendFb = async (rating) => {
     const res = await fetch("/api/ai-feedback", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ prompt: lastPrompt, rating }) }).catch(() => null);
     if (res && res.ok) fbStatus.textContent = rating === "helpful" ? "Feedback saved: Helpful ✓" : "Flagged for verification ⚠";
@@ -356,7 +439,7 @@ async function renderCommunity(filterQ = "") {
   const items = (data.items || []).filter((p) => !filterQ || `${p.subject} ${p.message}`.toLowerCase().includes(filterQ.toLowerCase()));
   feedGrid.innerHTML = `
     <div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;background:#fff;margin-bottom:12px;">
-      <input id="commSubj" placeholder="Subject (जैसे: Maths, GK, Coding)" style="width:100%;padding:8px;margin-bottom:8px;box-sizing:border-box;" />
+      <input id="commSubj" placeholder="Subject" style="width:100%;padding:8px;margin-bottom:8px;box-sizing:border-box;" />
       <textarea id="commMsg" rows="2" placeholder="Doubt या study tip लिखें..." style="width:100%;padding:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
       <button id="postCommBtn" style="padding:8px 14px;background:#2563EB;color:#fff;border:0;border-radius:6px;">Post</button>
     </div>
@@ -392,8 +475,8 @@ async function loadFeed(query) {
   }
   feedGrid.style.display = "grid";
   feedGrid.style.gridTemplateColumns = "repeat(auto-fill,minmax(260px,1fr))";
-  feedGrid.innerHTML = "<p>Loading study videos...</p>";
-  const res = await fetch(`${currentTab === "shorts" ? "/api/shorts" : "/api/search"}?q=${encodeURIComponent(query)}`, { credentials: "include" });
+  feedGrid.innerHTML = "<p>Loading study lectures...</p>";
+  const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`, { credentials: "include" });
   if (res.status === 401) return showAuth("पहले Login करें।");
   const data = await res.json().catch(() => ({ items: [] }));
   if (data.blocked) {
@@ -410,13 +493,18 @@ async function loadFeed(query) {
       <div style="padding:10px;">
         <div style="font-weight:600;font-size:14px;">${v.title}</div>
         <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center;">
-          <button class="save-lib-btn" data-id="${v.id}" data-title="${encodeURIComponent(v.title)}" data-channel="${encodeURIComponent(v.channel)}" style="padding:5px 8px;border:1px solid #2563EB;color:#2563EB;background:#fff;border-radius:6px;">Bookmark</button>
-          <button class="done-btn" data-id="${v.id}" data-title="${encodeURIComponent(v.title)}" style="padding:5px 8px;border:1px solid #16a34a;color:#16a34a;background:#fff;border-radius:6px;">Completed</button>
+          <button class="sub-ch-btn" data-name="${encodeURIComponent(v.channel)}" data-topic="${encodeURIComponent(query)}" style="padding:5px 8px;background:#dc2626;color:#fff;border:0;border-radius:6px;cursor:pointer;">Subscribe</button>
+          <button class="save-lib-btn" data-id="${v.id}" data-title="${encodeURIComponent(v.title)}" data-channel="${encodeURIComponent(v.channel)}" style="padding:5px 8px;border:1px solid #2563EB;color:#2563EB;background:#fff;border-radius:6px;cursor:pointer;">Bookmark</button>
+          <button class="done-btn" data-id="${v.id}" data-title="${encodeURIComponent(v.title)}" style="padding:5px 8px;border:1px solid #16a34a;color:#16a34a;background:#fff;border-radius:6px;cursor:pointer;">Completed</button>
           <a class="yt-open-link" data-id="${v.id}" data-title="${encodeURIComponent(v.title)}" href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="font-size:12px;color:#2563EB;">YouTube</a>
         </div>
       </div>
     </div>`).join("");
 
+  feedGrid.querySelectorAll(".sub-ch-btn").forEach((b) => b.addEventListener("click", async () => {
+    await subscribeChannel(decodeURIComponent(b.dataset.name), decodeURIComponent(b.dataset.topic));
+    b.textContent = "Subscribed ✓";
+  }));
   feedGrid.querySelectorAll(".save-lib-btn").forEach((b) => b.addEventListener("click", async () => {
     await fetch("/api/library", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ id: b.dataset.id, title: decodeURIComponent(b.dataset.title), channel: decodeURIComponent(b.dataset.channel) }) });
     b.textContent = "Saved ✓";
