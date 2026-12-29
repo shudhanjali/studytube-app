@@ -13,8 +13,14 @@ let totalQuizCorrect = 0;
 let shortsList = [];
 let shortIndex = 0;
 let shortAutoTimer = null;
+let searchDebounceTimer = null;
+let lastFetchedQuery = "";
+let lastFetchedTab = "";
 
-const BLOCKED_CLIENT = ["song", "songs", "music", "movie", "trailer", "comedy", "funny", "roast", "gaming", "gameplay", "vlog", "dance"];
+const BLOCKED_CLIENT = [
+  "song", "songs", "music", "movie", "trailer", "comedy", "funny",
+  "roast", "gaming", "gameplay", "vlog", "dance"
+];
 
 const QUIZ_BANK = [
   { q: "SQL में PRIMARY KEY का मुख्य काम क्या है?", opts: ["Duplicate rows बढ़ाना", "हर row को uniquely पहचानना", "Table delete करना", "Index हटाना"], ans: 1 },
@@ -32,7 +38,9 @@ let quizQuestions = [...QUIZ_BANK];
 
 function formatHMS(sec) {
   const s = Math.max(0, Number(sec) || 0);
-  return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((v) => String(v).padStart(2, "0")).join(":");
+  return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60]
+    .map((v) => String(v).padStart(2, "0"))
+    .join(":");
 }
 
 function updateStudyBadge() {
@@ -41,7 +49,10 @@ function updateStudyBadge() {
 }
 
 function clearShortAutoTimer() {
-  if (shortAutoTimer) { clearTimeout(shortAutoTimer); shortAutoTimer = null; }
+  if (shortAutoTimer) {
+    clearTimeout(shortAutoTimer);
+    shortAutoTimer = null;
+  }
 }
 
 function recordHistory(id, title) {
@@ -49,7 +60,12 @@ function recordHistory(id, title) {
   const item = { id, title: title || "Study Video" };
   localStorage.setItem("st_last_video", JSON.stringify(item));
   renderContinueBanner();
-  fetch("/api/history", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(item) }).catch(() => {});
+  fetch("/api/history", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(item)
+  }).catch(() => {});
 }
 
 function renderContinueBanner() {
@@ -59,7 +75,10 @@ function renderContinueBanner() {
   if (!banner || !text || !btn) return;
   try {
     const last = JSON.parse(localStorage.getItem("st_last_video") || "null");
-    if (!last || !last.id) return (banner.style.display = "none");
+    if (!last || !last.id) {
+      banner.style.display = "none";
+      return;
+    }
     banner.style.display = "flex";
     text.textContent = `Continue Watching: ${last.title}`;
     btn.onclick = () => {
@@ -78,7 +97,10 @@ function playBeep() {
     osc.frequency.value = 880;
     osc.connect(ctx.destination);
     osc.start();
-    setTimeout(() => { osc.stop(); ctx.close(); }, 600);
+    setTimeout(() => {
+      osc.stop();
+      ctx.close();
+    }, 600);
   } catch {}
 }
 
@@ -86,7 +108,12 @@ async function flushStudyTime() {
   if (studiedDelta < 15) return;
   const send = studiedDelta;
   studiedDelta = 0;
-  const res = await fetch("/api/study-time", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ seconds: send }) }).catch(() => null);
+  const res = await fetch("/api/study-time", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ seconds: send })
+  }).catch(() => null);
   if (res && res.ok) {
     const d = await res.json().catch(() => ({}));
     if (typeof d.seconds_studied === "number") totalStudiedSeconds = d.seconds_studied;
@@ -106,15 +133,20 @@ function highlightTab(tab) {
 async function refreshSidebarSubs() {
   const box = document.getElementById("sidebarSubsList");
   if (!box) return;
-  const data = await fetch("/api/subscriptions", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] }));
+  const data = await fetch("/api/subscriptions", { credentials: "include" })
+    .then((r) => r.json())
+    .catch(() => ({ items: [] }));
   const subs = data.items || [];
   box.innerHTML = subs.length
-    ? subs.slice(0, 12).map((ch) => `<button type="button" class="side-sub-btn" data-topic="${ch.topic}" style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:0;border-radius:8px;background:transparent;color:#0f172a;font-size:13px;cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📺 ${ch.name}</button>`).join("")
+    ? subs.map((ch) => `<button type="button" class="side-sub-btn" data-topic="${ch.topic}" style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:0;border-radius:8px;background:transparent;color:#0f172a;font-size:13px;cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📺 ${ch.name}</button>`).join("")
     : `<div style="padding:6px 10px;font-size:12px;color:#64748b;">No channels yet</div>`;
-  box.querySelectorAll(".side-sub-btn").forEach((b) => b.addEventListener("click", () => {
-    currentTab = "home"; highlightTab("home");
-    loadFeed(b.dataset.topic);
-  }));
+  box.querySelectorAll(".side-sub-btn").forEach((b) =>
+    b.addEventListener("click", () => {
+      currentTab = "home";
+      highlightTab("home");
+      loadFeed(b.dataset.topic);
+    })
+  );
 }
 
 document.getElementById("menuToggleBtn")?.addEventListener("click", () => {
@@ -148,12 +180,19 @@ async function submitAuth(endpoint) {
   if (!email.includes("@")) return (authMsg.textContent = "सही Email डालें।");
   if (password.length < 6) return (authMsg.textContent = "Password कम से कम 6 अक्षरों का रखें।");
   authMsg.textContent = "कृपया रुकें...";
-  const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ email, password }) }).catch(() => null);
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ email, password })
+  }).catch(() => null);
   const data = res ? await res.json().catch(() => ({})) : {};
   if (res && res.ok) {
     const me = await fetch("/api/me", { credentials: "include" }).then((r) => r.json()).catch(() => ({}));
     showApp(data.email || email, me.seconds_studied || 0);
-  } else showAuth(data.error || "Login/Sign Up नहीं हो पाया।");
+  } else {
+    showAuth(data.error || "Login/Sign Up नहीं हो पाया।");
+  }
 }
 
 document.getElementById("loginBtn")?.addEventListener("click", () => submitAuth("/api/login"));
@@ -170,14 +209,19 @@ document.getElementById("privacyBtn")?.addEventListener("click", () => {
   feedGrid.innerHTML = `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:16px;background:#fff;"><h3>Privacy Policy & Data Protection</h3><p>हर student का डेटा उसके अपने account तक सीमित है। API keys repo में नहीं रखी जातीं; DRM-protected वीडियो का offline download नहीं किया जाता।</p></div>`;
 });
 
-document.querySelectorAll(".cat-btn").forEach((b) => b.addEventListener("click", () => {
-  clearShortAutoTimer();
-  currentTab = "home"; highlightTab("home");
-  document.getElementById("searchInput").value = b.dataset.q || "";
-  loadFeed(b.dataset.q || "study education learning");
-}));
+document.querySelectorAll(".cat-btn").forEach((b) =>
+  b.addEventListener("click", () => {
+    clearShortAutoTimer();
+    currentTab = "home";
+    highlightTab("home");
+    const q = b.dataset.q || "study education learning";
+    const inp = document.getElementById("searchInput");
+    if (inp) inp.value = q;
+    loadFeed(q);
+  })
+);
 
-function openTab(tab, filterQuery = "") {
+function openTab(tab, filterQuery = "", forceFetch = false) {
   clearShortAutoTimer();
   currentTab = tab || "home";
   highlightTab(currentTab);
@@ -191,14 +235,16 @@ function openTab(tab, filterQuery = "") {
   else if (currentTab === "community") renderCommunity(q);
   else if (currentTab === "dashboard") renderDashboard();
   else if (currentTab === "history") renderHistory(q);
-  else if (currentTab === "shorts") loadShortsPlayer(q || "study shorts");
-  else loadFeed(q || "study education learning");
+  else if (currentTab === "shorts") loadShortsPlayer(q || "study shorts", forceFetch);
+  else loadFeed(q || "study education learning", forceFetch);
 }
 
-document.querySelectorAll(".nav-btn").forEach((btn) => btn.addEventListener("click", (e) => {
-  e.preventDefault();
-  openTab(btn.dataset.tab || "home");
-}));
+document.querySelectorAll(".nav-btn").forEach((btn) =>
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    openTab(btn.dataset.tab || "home");
+  })
+);
 
 async function subscribeChannel(name, topic) {
   const cleanName = (name || "").trim();
@@ -207,7 +253,7 @@ async function subscribeChannel(name, topic) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify({ name: cleanName, topic: (topic || cleanName).trim() }),
+    body: JSON.stringify({ name: cleanName, topic: (topic || cleanName).trim() })
   });
   refreshSidebarSubs();
 }
@@ -230,41 +276,79 @@ function videoCardHTML(v, topicForSub = "study lecture") {
 }
 
 function bindCardActions(container) {
-  container.querySelectorAll(".sub-ch-btn").forEach((b) => b.addEventListener("click", async () => {
-    await subscribeChannel(decodeURIComponent(b.dataset.name), decodeURIComponent(b.dataset.topic));
-    b.textContent = "Subscribed ✓";
-  }));
-  container.querySelectorAll(".save-lib-btn").forEach((b) => b.addEventListener("click", async () => {
-    await fetch("/api/library", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ id: b.dataset.id, title: decodeURIComponent(b.dataset.title), channel: decodeURIComponent(b.dataset.channel) }) });
-    b.textContent = "Saved ✓";
-  }));
-  container.querySelectorAll(".done-btn").forEach((b) => b.addEventListener("click", async () => {
-    const id = b.dataset.id;
-    const title = decodeURIComponent(b.dataset.title);
-    recordHistory(id, title);
-    await fetch("/api/progress", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ id, title, completed: true }) });
-    b.textContent = "Done ✓";
-  }));
-  container.querySelectorAll(".yt-open-link").forEach((a) => a.addEventListener("click", () => {
-    recordHistory(a.dataset.id, decodeURIComponent(a.dataset.title));
-  }));
-  container.querySelectorAll(".yt-frame").forEach((f) => f.addEventListener("mouseenter", () => {
-    recordHistory(f.dataset.id, decodeURIComponent(f.dataset.title));
-  }, { once: true }));
+  container.querySelectorAll(".sub-ch-btn").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await subscribeChannel(decodeURIComponent(b.dataset.name), decodeURIComponent(b.dataset.topic));
+      b.textContent = "Subscribed ✓";
+    })
+  );
+  container.querySelectorAll(".save-lib-btn").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await fetch("/api/library", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          id: b.dataset.id,
+          title: decodeURIComponent(b.dataset.title),
+          channel: decodeURIComponent(b.dataset.channel)
+        })
+      });
+      b.textContent = "Saved ✓";
+    })
+  );
+  container.querySelectorAll(".done-btn").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const id = b.dataset.id;
+      const title = decodeURIComponent(b.dataset.title);
+      recordHistory(id, title);
+      await fetch("/api/progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ id, title, completed: true })
+      });
+      b.textContent = "Done ✓";
+    })
+  );
+  container.querySelectorAll(".yt-open-link").forEach((a) =>
+    a.addEventListener("click", () => {
+      recordHistory(a.dataset.id, decodeURIComponent(a.dataset.title));
+    })
+  );
+  container.querySelectorAll(".yt-frame").forEach((f) =>
+    f.addEventListener("mouseenter", () => {
+      recordHistory(f.dataset.id, decodeURIComponent(f.dataset.title));
+    }, { once: true })
+  );
 }
 
 async function renderSubscriptions(filterQ = "") {
   feedGrid.style.display = "block";
-  const data = await fetch("/api/subscriptions", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] }));
-  const subs = (data.items || []).filter((ch) => !filterQ || `${ch.name} ${ch.topic}`.toLowerCase().includes(filterQ.toLowerCase()));
+  const data = await fetch("/api/subscriptions", { credentials: "include" })
+    .then((r) => r.json())
+    .catch(() => ({ items: [] }));
+  const subs = (data.items || []).filter(
+    (ch) => !filterQ || `${ch.name} ${ch.topic}`.toLowerCase().includes(filterQ.toLowerCase())
+  );
 
   let latestVideos = [];
   if (subs.length) {
-    const queries = subs.slice(0, 3).map((s) => s.topic || s.name);
+    const queries = subs.map((s) => s.topic || s.name);
     const results = await Promise.all(
-      queries.map((q) => fetch(`/api/search?q=${encodeURIComponent(q)}`, { credentials: "include" }).then((r) => r.json()).then((d) => d.items || []).catch(() => []))
+      queries.map((q) =>
+        fetch(`/api/search?q=${encodeURIComponent(q)}`, { credentials: "include" })
+          .then((r) => r.json())
+          .then((d) => d.items || [])
+          .catch(() => [])
+      )
     );
-    latestVideos = results.flat().slice(0, 9);
+    const seen = new Set();
+    latestVideos = results.flat().filter((v) => {
+      if (!v || !v.id || seen.has(v.id)) return false;
+      seen.add(v.id);
+      return true;
+    });
   }
 
   feedGrid.innerHTML = `
@@ -283,11 +367,13 @@ async function renderSubscriptions(filterQ = "") {
     await subscribeChannel(val, val);
     renderSubscriptions(filterQ);
   });
-  feedGrid.querySelectorAll(".remove-sub-btn").forEach((b) => b.addEventListener("click", async () => {
-    await fetch(`/api/subscriptions?id=${b.dataset.id}`, { method: "DELETE", credentials: "include" });
-    refreshSidebarSubs();
-    renderSubscriptions(filterQ);
-  }));
+  feedGrid.querySelectorAll(".remove-sub-btn").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await fetch(`/api/subscriptions?id=${b.dataset.id}`, { method: "DELETE", credentials: "include" });
+      refreshSidebarSubs();
+      renderSubscriptions(filterQ);
+    })
+  );
   bindCardActions(document.getElementById("subsVideoGrid") || feedGrid);
 }
 
@@ -329,14 +415,25 @@ async function renderShortsFrame() {
   if (autoOn) shortAutoTimer = setTimeout(() => { shortIndex += 1; renderShortsFrame(); }, 45000);
   document.getElementById("prevShortBtn")?.addEventListener("click", () => { shortIndex -= 1; renderShortsFrame(); });
   document.getElementById("nextShortBtn")?.addEventListener("click", () => { shortIndex += 1; renderShortsFrame(); });
-  document.getElementById("subShortBtn")?.addEventListener("click", async (e) => { await subscribeChannel(v.channel || "Study Channel", v.title); e.target.textContent = "Subscribed ✓"; });
+  document.getElementById("subShortBtn")?.addEventListener("click", async (e) => {
+    await subscribeChannel(v.channel || "Study Channel", v.title);
+    e.target.textContent = "Subscribed ✓";
+  });
   document.getElementById("saveShortBtn")?.addEventListener("click", async (e) => {
-    await fetch("/api/library", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ id: v.id, title: v.title, channel: v.channel || "Study Channel" }) });
+    await fetch("/api/library", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ id: v.id, title: v.title, channel: v.channel || "Study Channel" })
+    });
     e.target.textContent = "Saved ✓";
   });
 }
 
-async function loadShortsPlayer(query) {
+async function loadShortsPlayer(query, forceFetch = false) {
+  if (!forceFetch && query === lastFetchedQuery && lastFetchedTab === "shorts" && shortsList.length) {
+    return renderShortsFrame();
+  }
   feedGrid.style.display = "block";
   feedGrid.innerHTML = "<p>Loading Shorts...</p>";
   const res = await fetch(`/api/shorts?q=${encodeURIComponent(query)}`, { credentials: "include" });
@@ -344,6 +441,8 @@ async function loadShortsPlayer(query) {
   const data = await res.json().catch(() => ({ items: [] }));
   shortsList = data.items || [];
   shortIndex = 0;
+  lastFetchedQuery = query;
+  lastFetchedTab = "shorts";
   renderShortsFrame();
 }
 
@@ -351,9 +450,13 @@ async function renderLibrary(filterQ = "") {
   feedGrid.style.display = "grid";
   feedGrid.style.gridTemplateColumns = "repeat(auto-fill,minmax(270px,1fr))";
   const data = await fetch("/api/library", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] }));
-  const saved = (data.items || []).filter((v) => !filterQ || `${v.title} ${v.channel}`.toLowerCase().includes(filterQ.toLowerCase()));
+  const saved = (data.items || []).filter(
+    (v) => !filterQ || `${v.title} ${v.channel}`.toLowerCase().includes(filterQ.toLowerCase())
+  );
   if (!saved.length) return (feedGrid.innerHTML = "<p>No bookmarks yet.</p>");
-  feedGrid.innerHTML = saved.map((v) => `<a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;display:block;"><img src="https://img.youtube.com/vi/${v.id}/hqdefault.jpg" style="width:100%;height:160px;object-fit:cover;display:block;" /><div style="padding:10px;font-weight:600;">${v.title}</div></a>`).join("");
+  feedGrid.innerHTML = saved
+    .map((v) => `<a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;display:block;"><img src="https://img.youtube.com/vi/${v.id}/hqdefault.jpg" style="width:100%;height:160px;object-fit:cover;display:block;" /><div style="padding:10px;font-weight:600;">${v.title}</div></a>`)
+    .join("");
 }
 
 function dedupeHistory(items) {
@@ -368,7 +471,9 @@ function dedupeHistory(items) {
 async function renderHistory(filterQ = "") {
   feedGrid.style.display = "block";
   const data = await fetch("/api/history", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] }));
-  const items = dedupeHistory(data.items || []).filter((v) => !filterQ || v.title.toLowerCase().includes(filterQ.toLowerCase()));
+  const items = dedupeHistory(data.items || []).filter(
+    (v) => !filterQ || v.title.toLowerCase().includes(filterQ.toLowerCase())
+  );
   feedGrid.innerHTML = `
     <h2 style="margin:0 0 12px;">Watch history</h2>
     <div style="font-weight:700;margin-bottom:10px;">Today</div>
@@ -380,7 +485,7 @@ async function renderDashboard() {
   const [summary, hist, lib] = await Promise.all([
     fetch("/api/account-summary", { credentials: "include" }).then((r) => r.json()).catch(() => ({})),
     fetch("/api/history", { credentials: "include" }).then((r) => r.json()).then((d) => dedupeHistory(d.items || [])).catch(() => []),
-    fetch("/api/library", { credentials: "include" }).then((r) => r.json()).then((d) => d.items || []).catch(() => []),
+    fetch("/api/library", { credentials: "include" }).then((r) => r.json()).then((d) => d.items || []).catch(() => [])
   ]);
   feedGrid.innerHTML = `
     <div style="border:1px solid #e5e7eb;border-radius:12px;padding:18px;background:#fff;margin-bottom:16px;">
@@ -389,18 +494,20 @@ async function renderDashboard() {
     </div>
     <h3 style="margin:0 0 10px;">History</h3>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-bottom:18px;">
-      ${(hist.slice(0, 8).map((v) => `<a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;display:block;"><img src="https://img.youtube.com/vi/${v.id}/mqdefault.jpg" style="width:100%;height:125px;object-fit:cover;display:block;" /><div style="padding:8px;font-size:13px;font-weight:600;">${v.title}</div></a>`).join("")) || "<p>No history</p>"}
+      ${hist.map((v) => `<a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;display:block;"><img src="https://img.youtube.com/vi/${v.id}/mqdefault.jpg" style="width:100%;height:125px;object-fit:cover;display:block;" /><div style="padding:8px;font-size:13px;font-weight:600;">${v.title}</div></a>`).join("") || "<p>No history</p>"}
     </div>
     <h3 style="margin:0 0 10px;">Bookmarks / Playlists</h3>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;">
-      ${(lib.slice(0, 8).map((v) => `<a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;display:block;"><img src="https://img.youtube.com/vi/${v.id}/mqdefault.jpg" style="width:100%;height:125px;object-fit:cover;display:block;" /><div style="padding:8px;font-size:13px;font-weight:600;">${v.title}</div></a>`).join("")) || "<p>No bookmarks</p>"}
+      ${lib.map((v) => `<a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;display:block;"><img src="https://img.youtube.com/vi/${v.id}/mqdefault.jpg" style="width:100%;height:125px;object-fit:cover;display:block;" /><div style="padding:8px;font-size:13px;font-weight:600;">${v.title}</div></a>`).join("") || "<p>No bookmarks</p>"}
     </div>`;
 }
 
 async function renderNotes(filterQ = "") {
   feedGrid.style.display = "block";
   const data = await fetch("/api/notes", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] }));
-  const items = (data.items || []).filter((n) => !filterQ || `${n.title} ${n.body}`.toLowerCase().includes(filterQ.toLowerCase()));
+  const items = (data.items || []).filter(
+    (n) => !filterQ || `${n.title} ${n.body}`.toLowerCase().includes(filterQ.toLowerCase())
+  );
   feedGrid.innerHTML = `
     <div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;background:#fff;margin-bottom:14px;">
       <input id="noteTitle" placeholder="Topic / Note Title" style="width:100%;padding:8px;margin-bottom:8px;box-sizing:border-box;" />
@@ -412,10 +519,20 @@ async function renderNotes(filterQ = "") {
     const title = (document.getElementById("noteTitle")?.value || "").trim() || "Note";
     const body = (document.getElementById("noteBody")?.value || "").trim();
     if (!body) return;
-    await fetch("/api/notes", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ title, body }) });
+    await fetch("/api/notes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ title, body })
+    });
     renderNotes(filterQ);
   });
-  feedGrid.querySelectorAll(".del-note-btn").forEach((b) => b.addEventListener("click", async () => { await fetch(`/api/notes?id=${b.dataset.id}`, { method: "DELETE", credentials: "include" }); renderNotes(filterQ); }));
+  feedGrid.querySelectorAll(".del-note-btn").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await fetch(`/api/notes?id=${b.dataset.id}`, { method: "DELETE", credentials: "include" });
+      renderNotes(filterQ);
+    })
+  );
 }
 
 async function fetchMoreQuizQuestions(topic, count = 10, replace = false) {
@@ -425,10 +542,13 @@ async function fetchMoreQuizQuestions(topic, count = 10, replace = false) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify({ topic, count, offset: replace ? 0 : quizQuestions.length }),
+    body: JSON.stringify({ topic, count, offset: replace ? 0 : quizQuestions.length })
   }).catch(() => null);
   const d = res ? await res.json().catch(() => ({})) : {};
-  if (d.blocked) { if (st) st.textContent = "सिर्फ़ study topic के MCQ questions बन सकते हैं।"; return; }
+  if (d.blocked) {
+    if (st) st.textContent = "सिर्फ़ study topic के MCQ questions बन सकते हैं।";
+    return;
+  }
   const added = d.items || [];
   if (!added.length) return;
   quizQuestions = replace ? added : [...quizQuestions, ...added];
@@ -445,8 +565,7 @@ function renderQuiz(topic = "General Study", autoGenerate = false) {
           <div style="font-size:12px;color:#475569;">Total Answered: ${totalQuizAnswered} | Correct: ${totalQuizCorrect}</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <input id="quizTopicInput" value="${topic}" placeholder="Topic सर्च करें..." style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;" />
-          <button id="searchQuizBtn" type="button" style="padding:7px 12px;background:#0f766e;color:#fff;border:0;border-radius:6px;cursor:pointer;">New Topic Quiz</button>
+          <input id="quizTopicInput" value="${topic}" placeholder="Topic लिखें..." style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;" />
           <button id="genMoreQuizBtn" type="button" style="padding:7px 12px;background:#2563EB;color:#fff;border:0;border-radius:6px;cursor:pointer;">+10 More Questions</button>
           <button id="resetQuizBtn" type="button" style="padding:7px 12px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;cursor:pointer;">Reset</button>
         </div>
@@ -459,13 +578,30 @@ function renderQuiz(topic = "General Study", autoGenerate = false) {
       </div>
     </div>`;
   if (autoGenerate) return fetchMoreQuizQuestions(topic, 10, true);
-  document.getElementById("searchQuizBtn")?.addEventListener("click", () => fetchMoreQuizQuestions((document.getElementById("quizTopicInput")?.value || "General Study").trim(), 10, true));
-  document.getElementById("genMoreQuizBtn")?.addEventListener("click", () => fetchMoreQuizQuestions((document.getElementById("quizTopicInput")?.value || "General Study").trim(), 10, false));
-  document.getElementById("resetQuizBtn")?.addEventListener("click", () => { quizQuestions = [...QUIZ_BANK]; renderQuiz("General Study", false); });
+  document.getElementById("quizTopicInput")?.addEventListener("input", (e) => {
+    clearTimeout(searchDebounceTimer);
+    const val = e.target.value.trim();
+    if (!val) return;
+    searchDebounceTimer = setTimeout(() => fetchMoreQuizQuestions(val, 10, true), 500);
+  });
+  document.getElementById("genMoreQuizBtn")?.addEventListener("click", () =>
+    fetchMoreQuizQuestions((document.getElementById("quizTopicInput")?.value || "General Study").trim(), 10, false)
+  );
+  document.getElementById("resetQuizBtn")?.addEventListener("click", () => {
+    quizQuestions = [...QUIZ_BANK];
+    renderQuiz("General Study", false);
+  });
   document.getElementById("submitQuizBtn")?.addEventListener("click", async () => {
     let score = 0, answered = 0;
-    quizQuestions.forEach((item, idx) => { const picked = document.querySelector(`input[name="q${idx}"]:checked`); if (picked) { answered += 1; if (Number(picked.value) === item.ans) score += 1; } });
-    totalQuizAnswered += answered; totalQuizCorrect += score;
+    quizQuestions.forEach((item, idx) => {
+      const picked = document.querySelector(`input[name="q${idx}"]:checked`);
+      if (picked) {
+        answered += 1;
+        if (Number(picked.value) === item.ans) score += 1;
+      }
+    });
+    totalQuizAnswered += answered;
+    totalQuizCorrect += score;
     document.getElementById("quizResult").textContent = `Batch Score: ${score}/${quizQuestions.length} — अगले 10 सवाल लोड हो रहे हैं...`;
     await fetchMoreQuizQuestions((document.getElementById("quizTopicInput")?.value || topic || "General Study").trim(), 10, true);
   });
@@ -501,18 +637,33 @@ function renderTutor(prefill = "") {
     lastPrompt = (document.getElementById("tutorPrompt")?.value || "").trim();
     if (!lastPrompt) return (replyBox.textContent = "पहले कोई study सवाल लिखें।");
     replyBox.textContent = "सोच रहा हूँ...";
-    const res = await fetch("/api/ai-tutor", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ prompt: lastPrompt }) }).catch(() => null);
+    const res = await fetch("/api/ai-tutor", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ prompt: lastPrompt })
+    }).catch(() => null);
     const d = res ? await res.json().catch(() => ({})) : {};
     lastReply = d.reply || "जवाब नहीं मिल पाया।";
     replyBox.textContent = lastReply;
   });
   document.getElementById("saveTutorNoteBtn")?.addEventListener("click", async () => {
     if (!lastReply) return (fbStatus.textContent = "पहले जवाब generate करें।");
-    await fetch("/api/notes", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ title: `AI Tutor: ${lastPrompt || "Study"}`, body: lastReply }) });
+    await fetch("/api/notes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ title: `AI Tutor: ${lastPrompt || "Study"}`, body: lastReply })
+    });
     fbStatus.textContent = "Note में सेव हो गया ✓";
   });
   const sendFb = async (rating) => {
-    const res = await fetch("/api/ai-feedback", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ prompt: lastPrompt, rating }) }).catch(() => null);
+    const res = await fetch("/api/ai-feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ prompt: lastPrompt, rating })
+    }).catch(() => null);
     if (res && res.ok) fbStatus.textContent = rating === "helpful" ? "Feedback saved: Helpful ✓" : "Flagged for verification ⚠";
   };
   document.getElementById("fbHelpful")?.addEventListener("click", () => sendFb("helpful"));
@@ -522,7 +673,9 @@ function renderTutor(prefill = "") {
 async function renderCommunity(filterQ = "") {
   feedGrid.style.display = "block";
   const data = await fetch("/api/community", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] }));
-  const items = (data.items || []).filter((p) => !filterQ || `${p.subject} ${p.message}`.toLowerCase().includes(filterQ.toLowerCase()));
+  const items = (data.items || []).filter(
+    (p) => !filterQ || `${p.subject} ${p.message}`.toLowerCase().includes(filterQ.toLowerCase())
+  );
   feedGrid.innerHTML = `
     <div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;background:#fff;margin-bottom:12px;">
       <input id="commSubj" placeholder="Subject" style="width:100%;padding:8px;margin-bottom:8px;box-sizing:border-box;" />
@@ -534,16 +687,24 @@ async function renderCommunity(filterQ = "") {
     const subject = (document.getElementById("commSubj")?.value || "Study").trim();
     const message = (document.getElementById("commMsg")?.value || "").trim();
     if (!message) return;
-    await fetch("/api/community", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ subject, message }) });
+    await fetch("/api/community", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ subject, message })
+    });
     renderCommunity(filterQ);
   });
 }
 
-async function loadFeed(query) {
+async function loadFeed(query, forceFetch = false) {
   const low = (query || "").toLowerCase();
   if (BLOCKED_CLIENT.some((w) => low.includes(w))) {
     feedGrid.style.display = "block";
     feedGrid.innerHTML = `<p style="color:#dc2626;font-weight:600;">StudyTube में सिर्फ़ पढ़ाई से जुड़े टॉपिक ही allowed हैं।</p>`;
+    return;
+  }
+  if (!forceFetch && query === lastFetchedQuery && lastFetchedTab === "home" && feedGrid.children.length) {
     return;
   }
   feedGrid.style.display = "grid";
@@ -558,14 +719,31 @@ async function loadFeed(query) {
     return;
   }
   const items = data.items || [];
+  lastFetchedQuery = query;
+  lastFetchedTab = "home";
   if (!items.length) return (feedGrid.innerHTML = "<p>कोई study वीडियो नहीं मिला।</p>");
   feedGrid.innerHTML = items.map((v) => videoCardHTML(v, query)).join("");
   bindCardActions(feedGrid);
 }
 
+const searchInputEl = document.getElementById("searchInput");
+searchInputEl?.addEventListener("input", () => {
+  clearTimeout(searchDebounceTimer);
+  const q = (searchInputEl.value || "").trim();
+  searchDebounceTimer = setTimeout(() => {
+    openTab(currentTab, q, true);
+  }, 350);
+});
+searchInputEl?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    clearTimeout(searchDebounceTimer);
+    openTab(currentTab, (searchInputEl.value || "").trim(), true);
+  }
+});
 document.getElementById("searchBtn")?.addEventListener("click", () => {
-  const q = (document.getElementById("searchInput")?.value || "").trim();
-  openTab(currentTab, q);
+  clearTimeout(searchDebounceTimer);
+  openTab(currentTab, (searchInputEl?.value || "").trim(), true);
 });
 
 function startCountdown() {
@@ -573,22 +751,47 @@ function startCountdown() {
   const display = document.getElementById("timerDisplay");
   display.textContent = formatHMS(remainingSeconds);
   timerInterval = setInterval(() => {
-    if (remainingSeconds <= 0) { clearInterval(timerInterval); playBeep(); flushStudyTime(); return; }
-    remainingSeconds -= 1; studiedDelta += 1; totalStudiedSeconds += 1;
-    updateStudyBadge(); display.textContent = formatHMS(remainingSeconds);
+    if (remainingSeconds <= 0) {
+      clearInterval(timerInterval);
+      playBeep();
+      flushStudyTime();
+      return;
+    }
+    remainingSeconds -= 1;
+    studiedDelta += 1;
+    totalStudiedSeconds += 1;
+    updateStudyBadge();
+    display.textContent = formatHMS(remainingSeconds);
     if (studiedDelta >= 15) flushStudyTime();
   }, 1000);
 }
 
 document.getElementById("startTimerBtn")?.addEventListener("click", () => {
-  remainingSeconds = Math.max(0, (Number(timerHours.value) || 0) * 3600 + (Number(timerMinutes.value) || 0) * 60 + (Number(timerSeconds.value) || 0));
+  remainingSeconds = Math.max(
+    0,
+    (Number(timerHours.value) || 0) * 3600 +
+      (Number(timerMinutes.value) || 0) * 60 +
+      (Number(timerSeconds.value) || 0)
+  );
   startCountdown();
 });
-document.getElementById("pauseTimerBtn")?.addEventListener("click", () => { clearInterval(timerInterval); flushStudyTime(); });
-document.getElementById("resetTimerBtn")?.addEventListener("click", () => { clearInterval(timerInterval); remainingSeconds = 0; timerDisplay.textContent = "00:00:00"; flushStudyTime(); });
+document.getElementById("pauseTimerBtn")?.addEventListener("click", () => {
+  clearInterval(timerInterval);
+  flushStudyTime();
+});
+document.getElementById("resetTimerBtn")?.addEventListener("click", () => {
+  clearInterval(timerInterval);
+  remainingSeconds = 0;
+  timerDisplay.textContent = "00:00:00";
+  flushStudyTime();
+});
 
 (async function boot() {
   const res = await fetch("/api/me", { credentials: "include" }).catch(() => null);
-  if (res && res.ok) { const d = await res.json(); showApp(d.email, d.seconds_studied || 0); }
-  else showAuth("");
+  if (res && res.ok) {
+    const d = await res.json();
+    showApp(d.email, d.seconds_studied || 0);
+  } else {
+    showAuth("");
+  }
 })();
