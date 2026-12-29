@@ -44,6 +44,14 @@ function clearShortAutoTimer() {
   if (shortAutoTimer) { clearTimeout(shortAutoTimer); shortAutoTimer = null; }
 }
 
+function recordHistory(id, title) {
+  if (!id) return;
+  const item = { id, title: title || "Study Video" };
+  localStorage.setItem("st_last_video", JSON.stringify(item));
+  renderContinueBanner();
+  fetch("/api/history", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(item) }).catch(() => {});
+}
+
 function renderContinueBanner() {
   const banner = document.getElementById("continueBanner");
   const text = document.getElementById("continueText");
@@ -56,6 +64,7 @@ function renderContinueBanner() {
     text.textContent = `Continue Watching: ${last.title}`;
     btn.onclick = () => {
       clearShortAutoTimer();
+      recordHistory(last.id, last.title);
       feedGrid.style.display = "block";
       feedGrid.innerHTML = `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;background:#fff;"><h3>${last.title}</h3><iframe width="100%" height="340" src="https://www.youtube.com/embed/${last.id}?autoplay=1" allow="autoplay; encrypted-media" allowfullscreen></iframe></div>`;
     };
@@ -206,9 +215,10 @@ async function subscribeChannel(name, topic) {
 function videoCardHTML(v, topicForSub = "study lecture") {
   return `
     <div style="border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;">
-      <iframe width="100%" height="175" src="https://www.youtube.com/embed/${v.id}" allowfullscreen></iframe>
+      <iframe class="yt-frame" data-id="${v.id}" data-title="${encodeURIComponent(v.title)}" width="100%" height="175" src="https://www.youtube.com/embed/${v.id}" allowfullscreen></iframe>
       <div style="padding:10px;">
         <div style="font-weight:600;font-size:14px;">${v.title}</div>
+        <div style="font-size:12px;color:#475569;margin-top:2px;">${v.channel}</div>
         <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center;">
           <button class="sub-ch-btn" data-name="${encodeURIComponent(v.channel)}" data-topic="${encodeURIComponent(topicForSub)}" style="padding:5px 8px;background:#dc2626;color:#fff;border:0;border-radius:6px;cursor:pointer;">Subscribe</button>
           <button class="save-lib-btn" data-id="${v.id}" data-title="${encodeURIComponent(v.title)}" data-channel="${encodeURIComponent(v.channel)}" style="padding:5px 8px;border:1px solid #2563EB;color:#2563EB;background:#fff;border-radius:6px;cursor:pointer;">Bookmark</button>
@@ -229,15 +239,18 @@ function bindCardActions(container) {
     b.textContent = "Saved ✓";
   }));
   container.querySelectorAll(".done-btn").forEach((b) => b.addEventListener("click", async () => {
-    await fetch("/api/progress", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ id: b.dataset.id, title: decodeURIComponent(b.dataset.title), completed: true }) });
+    const id = b.dataset.id;
+    const title = decodeURIComponent(b.dataset.title);
+    recordHistory(id, title);
+    await fetch("/api/progress", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ id, title, completed: true }) });
     b.textContent = "Done ✓";
   }));
   container.querySelectorAll(".yt-open-link").forEach((a) => a.addEventListener("click", () => {
-    const item = { id: a.dataset.id, title: decodeURIComponent(a.dataset.title) };
-    localStorage.setItem("st_last_video", JSON.stringify(item));
-    renderContinueBanner();
-    fetch("/api/history", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(item) }).catch(() => {});
+    recordHistory(a.dataset.id, decodeURIComponent(a.dataset.title));
   }));
+  container.querySelectorAll(".yt-frame").forEach((f) => f.addEventListener("mouseenter", () => {
+    recordHistory(f.dataset.id, decodeURIComponent(f.dataset.title));
+  }, { once: true }));
 }
 
 async function renderSubscriptions(filterQ = "") {
@@ -296,7 +309,8 @@ async function renderShortsFrame() {
       </div>
       <iframe width="100%" height="520" src="https://www.youtube.com/embed/${v.id}?autoplay=1&rel=0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
       <div style="padding:12px;background:#fff;color:#0f172a;">
-        <div style="font-weight:700;margin-bottom:8px;">${v.title}</div>
+        <div style="font-weight:700;">${v.title}</div>
+        <div style="font-size:12px;color:#475569;margin-bottom:8px;">${v.channel}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button id="prevShortBtn" type="button" style="padding:8px 12px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;cursor:pointer;">⬆ Prev</button>
           <button id="nextShortBtn" type="button" style="flex:1;padding:8px 12px;background:#2563EB;color:#fff;border:0;border-radius:8px;cursor:pointer;font-weight:600;">⬇ Next Short</button>
@@ -306,9 +320,7 @@ async function renderShortsFrame() {
       </div>
     </div>`;
 
-  localStorage.setItem("st_last_video", JSON.stringify({ id: v.id, title: v.title }));
-  renderContinueBanner();
-  fetch("/api/history", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ id: v.id, title: v.title }) }).catch(() => {});
+  recordHistory(v.id, v.title);
 
   document.getElementById("autoNextChk")?.addEventListener("change", (e) => {
     localStorage.setItem("st_shorts_auto", e.target.checked ? "1" : "0");
@@ -317,9 +329,9 @@ async function renderShortsFrame() {
   if (autoOn) shortAutoTimer = setTimeout(() => { shortIndex += 1; renderShortsFrame(); }, 45000);
   document.getElementById("prevShortBtn")?.addEventListener("click", () => { shortIndex -= 1; renderShortsFrame(); });
   document.getElementById("nextShortBtn")?.addEventListener("click", () => { shortIndex += 1; renderShortsFrame(); });
-  document.getElementById("subShortBtn")?.addEventListener("click", async (e) => { await subscribeChannel(v.channel || "StudyTube Shorts", v.title); e.target.textContent = "Subscribed ✓"; });
+  document.getElementById("subShortBtn")?.addEventListener("click", async (e) => { await subscribeChannel(v.channel || "Study Channel", v.title); e.target.textContent = "Subscribed ✓"; });
   document.getElementById("saveShortBtn")?.addEventListener("click", async (e) => {
-    await fetch("/api/library", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ id: v.id, title: v.title, channel: v.channel || "StudyTube" }) });
+    await fetch("/api/library", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ id: v.id, title: v.title, channel: v.channel || "Study Channel" }) });
     e.target.textContent = "Saved ✓";
   });
 }
@@ -344,10 +356,19 @@ async function renderLibrary(filterQ = "") {
   feedGrid.innerHTML = saved.map((v) => `<a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;display:block;"><img src="https://img.youtube.com/vi/${v.id}/hqdefault.jpg" style="width:100%;height:160px;object-fit:cover;display:block;" /><div style="padding:10px;font-weight:600;">${v.title}</div></a>`).join("");
 }
 
+function dedupeHistory(items) {
+  const seen = new Set();
+  return items.filter((v) => {
+    if (!v.id || seen.has(v.id)) return false;
+    seen.add(v.id);
+    return true;
+  });
+}
+
 async function renderHistory(filterQ = "") {
   feedGrid.style.display = "block";
   const data = await fetch("/api/history", { credentials: "include" }).then((r) => r.json()).catch(() => ({ items: [] }));
-  const items = (data.items || []).filter((v) => !filterQ || v.title.toLowerCase().includes(filterQ.toLowerCase()));
+  const items = dedupeHistory(data.items || []).filter((v) => !filterQ || v.title.toLowerCase().includes(filterQ.toLowerCase()));
   feedGrid.innerHTML = `
     <h2 style="margin:0 0 12px;">Watch history</h2>
     <div style="font-weight:700;margin-bottom:10px;">Today</div>
@@ -358,7 +379,7 @@ async function renderDashboard() {
   feedGrid.style.display = "block";
   const [summary, hist, lib] = await Promise.all([
     fetch("/api/account-summary", { credentials: "include" }).then((r) => r.json()).catch(() => ({})),
-    fetch("/api/history", { credentials: "include" }).then((r) => r.json()).then((d) => d.items || []).catch(() => []),
+    fetch("/api/history", { credentials: "include" }).then((r) => r.json()).then((d) => dedupeHistory(d.items || [])).catch(() => []),
     fetch("/api/library", { credentials: "include" }).then((r) => r.json()).then((d) => d.items || []).catch(() => []),
   ]);
   feedGrid.innerHTML = `
@@ -368,11 +389,11 @@ async function renderDashboard() {
     </div>
     <h3 style="margin:0 0 10px;">History</h3>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-bottom:18px;">
-      ${(hist.slice(0, 6).map((v) => `<a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;display:block;"><img src="https://img.youtube.com/vi/${v.id}/mqdefault.jpg" style="width:100%;height:125px;object-fit:cover;display:block;" /><div style="padding:8px;font-size:13px;font-weight:600;">${v.title}</div></a>`).join("")) || "<p>No history</p>"}
+      ${(hist.slice(0, 8).map((v) => `<a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;display:block;"><img src="https://img.youtube.com/vi/${v.id}/mqdefault.jpg" style="width:100%;height:125px;object-fit:cover;display:block;" /><div style="padding:8px;font-size:13px;font-weight:600;">${v.title}</div></a>`).join("")) || "<p>No history</p>"}
     </div>
     <h3 style="margin:0 0 10px;">Bookmarks / Playlists</h3>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;">
-      ${(lib.slice(0, 6).map((v) => `<a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;display:block;"><img src="https://img.youtube.com/vi/${v.id}/mqdefault.jpg" style="width:100%;height:125px;object-fit:cover;display:block;" /><div style="padding:8px;font-size:13px;font-weight:600;">${v.title}</div></a>`).join("")) || "<p>No bookmarks</p>"}
+      ${(lib.slice(0, 8).map((v) => `<a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;display:block;"><img src="https://img.youtube.com/vi/${v.id}/mqdefault.jpg" style="width:100%;height:125px;object-fit:cover;display:block;" /><div style="padding:8px;font-size:13px;font-weight:600;">${v.title}</div></a>`).join("")) || "<p>No bookmarks</p>"}
     </div>`;
 }
 
