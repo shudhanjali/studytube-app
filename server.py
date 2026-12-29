@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import os
+import random
 import re
 import secrets
 import shutil
@@ -105,37 +106,38 @@ def is_study_safe(text):
     return not any(word in low for word in BLOCKED_WORDS)
 
 
+def call_gemini_text(prompt):
+    if not GEMINI_API_KEY:
+        return None
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={urllib.parse.quote(GEMINI_API_KEY)}"
+        payload = {"contents": [{"parts": [{"text": prompt}]}]}
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=14) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return (
+            data.get("candidates", [{}])[0]
+            .get("content", {})
+            .get("parts", [{}])[0]
+            .get("text", "")
+            .strip()
+        )
+    except Exception:
+        return None
+
+
 def generate_tutor_answer(prompt):
     low = prompt.lower()
-    if GEMINI_API_KEY:
-        try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={urllib.parse.quote(GEMINI_API_KEY)}"
-            payload = {
-                "contents": [{
-                    "parts": [{
-                        "text": f"You are a concise study tutor for students. Explain clearly in Hindi/English mix with examples and verify note: {prompt}"
-                    }]
-                }]
-            }
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=12) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-            text = (
-                data.get("candidates", [{}])[0]
-                .get("content", {})
-                .get("parts", [{}])[0]
-                .get("text", "")
-                .strip()
-            )
-            if text:
-                return text, "gemini"
-        except Exception:
-            pass
+    gemini_reply = call_gemini_text(
+        f"You are a concise study tutor for students. Explain clearly in Hindi/English mix with examples and verify note: {prompt}"
+    )
+    if gemini_reply:
+        return gemini_reply, "gemini"
 
     for key, desc in STUDY_DEFINITIONS.items():
         if re.search(rf"\b{re.escape(key)}\b", low):
@@ -148,6 +150,72 @@ def generate_tutor_answer(prompt):
         f"3) पुराने exam/MCQ सवाल हल करें और textbook से verify करें।\n"
         f"(लाइव AI उत्तर के लिए Render में GEMINI_API_KEY सेट करें।)"
     ), "built-in"
+
+
+def generate_quiz_questions(topic, count=10, offset=0):
+    topic_clean = (topic or "General Study").strip()[:80]
+    ai_raw = call_gemini_text(
+        f"Generate {count} fresh, non-repeating study MCQ questions on '{topic_clean}' (batch offset {offset}) in Hindi/English mix. "
+        f"Return strictly JSON array of objects with keys: q, opts (array of 4 strings), ans (0..3 integer). No markdown."
+    )
+    if ai_raw:
+        clean = re.sub(r"^```(?:json)?|```$", "", ai_raw.strip(), flags=re.MULTILINE).strip()
+        try:
+            parsed = json.loads(clean)
+            if isinstance(parsed, list) and parsed:
+                valid = []
+                for item in parsed[:count]:
+                    opts = item.get("opts")
+                    if item.get("q") and isinstance(opts, list) and len(opts) == 4:
+                        ans = int(item.get("ans", 0))
+                        valid.append({"q": str(item["q"]), "opts": [str(o) for o in opts], "ans": ans if 0 <= ans < 4 else 0})
+                if valid:
+                    return valid, "gemini"
+        except Exception:
+            pass
+
+    rng = random.Random(f"{topic_clean.lower()}:{offset}:{int(time.time() // 5)}")
+    templates = [
+        ("{t} में time/space trade-off का क्या अर्थ है?", ["तेज़ execution के लिए extra memory", "Memory बचाकर code delete करना", "Syntax error बढ़ाना", "Loop बंद करना"], 0),
+        ("{t} के किसी concept को exam में verify करने का सबसे भरोसेमंद स्रोत क्या है?", ["Textbook / official syllabus", "Random comment", "अंदाज़ा", "बिना पढ़े tick"], 0),
+        ("{t} में normalization या modularity का मुख्य लाभ क्या है?", ["Redundancy कम और maintenance आसान", "File size बढ़ाना", "Bugs छिपाना", "Output रोकना"], 0),
+        ("{t} की practice के लिए active recall क्यों ज़रूरी है?", ["बिना देखे याद करने से retention बढ़ता है", "पेज पलटने से समय बचता है", "Notes की ज़रूरत नहीं रहती", "Exam cancel होता है"], 0),
+        ("{t} में edge cases test न करने से क्या समस्या आती है?", ["Hidden bugs और wrong answers", "Compile तेज़ होता है", "RAM कम लगती है", "कोई असर नहीं"], 0),
+        ("{t} के revision में spaced repetition कब करना चाहिए?", ["1 दिन, 3 दिन और 7 दिन बाद", "सिर्फ़ exam के 2 मिनट पहले", "कभी नहीं", "हर सेकंड"], 0),
+        ("{t} में complexity/accuracy सुधारने का पहला कदम क्या है?", ["Bottleneck या weak area पहचानना", "पूरा project मिटाना", "Random change करना", "Skip करना"], 0),
+        ("{t} से जुड़े interview/MCQ सवालों में सबसे पहले क्या देखें?", ["Question की exact condition और constraints", "सिर्फ़ लंबा option", "आख़िरी शब्द", "Font size"], 0),
+    ]
+
+    out = []
+    used = set()
+    idx = 0
+    while len(out) < count:
+        idx += 1
+        if idx % 3 == 0:
+            a = rng.randint(11, 49)
+            b = rng.randint(3, 12)
+            ans_val = a * b
+            q_text = f"[{topic_clean} #{offset + len(out) + 1}] {a} × {b} का सही मान क्या है?"
+            distractors = {ans_val + b, max(1, ans_val - b), ans_val + 10}
+            opts = [str(ans_val)] + [str(x) for x in list(distractors)[:3]]
+            rng.shuffle(opts)
+            ans_idx = opts.index(str(ans_val))
+            if q_text not in used:
+                used.add(q_text)
+                out.append({"q": q_text, "opts": opts, "ans": ans_idx})
+            continue
+
+        tpl_q, tpl_opts, correct_text_idx = templates[(offset + idx) % len(templates)]
+        correct_str = tpl_opts[correct_text_idx]
+        opts = list(tpl_opts)
+        rng.shuffle(opts)
+        ans_idx = opts.index(correct_str)
+        q_text = f"[{topic_clean} #{offset + len(out) + 1}] " + tpl_q.format(t=topic_clean)
+        if q_text not in used:
+            used.add(q_text)
+            out.append({"q": q_text, "opts": opts, "ans": ans_idx})
+
+    return out, "built-in"
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -313,149 +381,3 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json(401, {"error": "Invalid email or password"})
                 self.ensure_default_subs(conn, email)
             conn.close()
-            token = make_token(email)
-            return self.send_json(200, {"email": email}, [("Set-Cookie", f"st_session={token}; Path=/; Max-Age={SESSION_TTL}; HttpOnly; SameSite=Lax")])
-
-        user = get_session_user(self.headers)
-        if not user:
-            return self.send_json(401, {"error": "Login required"})
-
-        try:
-            data = self.read_json()
-        except Exception:
-            return self.send_json(400, {"error": "Invalid JSON"})
-
-        if path == "/api/ai-tutor":
-            prompt = (data.get("prompt") or "").strip()[:500]
-            if not prompt:
-                return self.send_json(400, {"error": "सवाल लिखें।"})
-            if not is_study_safe(prompt):
-                return self.send_json(200, {"blocked": True, "reply": "StudyTube AI Tutor केवल पढ़ाई से जुड़े सवालों का उत्तर देता है।"})
-            reply, mode = generate_tutor_answer(prompt)
-            return self.send_json(200, {"reply": reply, "mode": mode})
-
-        conn = sqlite3.connect(DB_PATH)
-        if path == "/api/subscriptions":
-            name = (data.get("name") or "").strip()[:80]
-            topic = (data.get("topic") or name).strip()[:100]
-            if name and is_study_safe(name):
-                conn.execute("INSERT OR IGNORE INTO subscriptions (email, name, topic) VALUES (?, ?, ?)", (user, name, topic))
-                conn.commit()
-            conn.close()
-            return self.send_json(200, {"ok": True})
-
-        if path == "/api/library":
-            vid = (data.get("id") or "").strip()[:20]
-            if vid:
-                conn.execute("INSERT OR IGNORE INTO library (email, video_id, title, channel) VALUES (?, ?, ?, ?)", (user, vid, (data.get("title") or "Study Video").strip()[:120], (data.get("channel") or "StudyTube").strip()[:60]))
-                conn.commit()
-            conn.close()
-            return self.send_json(200, {"ok": True})
-
-        if path == "/api/history":
-            vid = (data.get("id") or "").strip()[:20]
-            if vid:
-                conn.execute("INSERT INTO history (email, video_id, title, watched_at) VALUES (?, ?, ?, ?)", (user, vid, (data.get("title") or "Study Video").strip()[:120], int(time.time())))
-                conn.commit()
-            conn.close()
-            return self.send_json(200, {"ok": True})
-
-        if path == "/api/notes":
-            title = (data.get("title") or "Study Note").strip()[:100]
-            body = (data.get("body") or "").strip()[:2000]
-            if body:
-                conn.execute("INSERT INTO notes (email, title, body, updated_at) VALUES (?, ?, ?, ?)", (user, title, body, int(time.time())))
-                conn.commit()
-            conn.close()
-            return self.send_json(200, {"ok": True})
-
-        if path == "/api/progress":
-            vid = (data.get("id") or "").strip()[:20]
-            if vid:
-                conn.execute(
-                    "INSERT INTO progress (email, video_id, title, completed, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(email, video_id) DO UPDATE SET title=excluded.title, completed=excluded.completed, updated_at=excluded.updated_at",
-                    (user, vid, (data.get("title") or "Study Video").strip()[:120], 1 if data.get("completed") else 0, int(time.time())),
-                )
-                conn.commit()
-            conn.close()
-            return self.send_json(200, {"ok": True})
-
-        if path == "/api/ai-feedback":
-            prompt = (data.get("prompt") or "").strip()[:300]
-            rating = "needs_verification" if data.get("rating") == "needs_verification" else "helpful"
-            conn.execute("INSERT INTO ai_feedback (email, prompt, rating, created_at) VALUES (?, ?, ?, ?)", (user, prompt, rating, int(time.time())))
-            conn.commit()
-            conn.close()
-            return self.send_json(200, {"ok": True, "rating": rating})
-
-        if path == "/api/community":
-            subj = (data.get("subject") or "General Study").strip()[:60]
-            msg = (data.get("message") or "").strip()[:500]
-            if msg and is_study_safe(msg):
-                conn.execute("INSERT INTO community_posts (email, subject, message, created_at) VALUES (?, ?, ?, ?)", (user, subj, msg, int(time.time())))
-                conn.commit()
-            conn.close()
-            return self.send_json(200, {"ok": True})
-
-        if path == "/api/study-time":
-            delta = int(data.get("seconds") or 0)
-            if delta <= 0 or delta > 3600:
-                conn.close()
-                return self.send_json(400, {"error": "Invalid seconds"})
-            conn.execute(
-                "INSERT INTO study_stats (email, seconds_studied) VALUES (?, ?) ON CONFLICT(email) DO UPDATE SET seconds_studied = seconds_studied + excluded.seconds_studied",
-                (user, delta),
-            )
-            conn.commit()
-            total = conn.execute("SELECT seconds_studied FROM study_stats WHERE email = ?", (user,)).fetchone()[0]
-            conn.close()
-            return self.send_json(200, {"seconds_studied": total})
-
-        conn.close()
-        self.send_json(404, {"error": "Not found"})
-
-    def do_DELETE(self):
-        user = get_session_user(self.headers)
-        if not user:
-            return self.send_json(401, {"error": "Login required"})
-        parsed = urllib.parse.urlparse(self.path)
-        qs = urllib.parse.parse_qs(parsed.query)
-        conn = sqlite3.connect(DB_PATH)
-        if parsed.path == "/api/subscriptions":
-            conn.execute("DELETE FROM subscriptions WHERE email = ? AND id = ?", (user, qs.get("id", [""])[0]))
-        elif parsed.path == "/api/library":
-            conn.execute("DELETE FROM library WHERE email = ? AND video_id = ?", (user, qs.get("id", [""])[0]))
-        elif parsed.path == "/api/notes":
-            conn.execute("DELETE FROM notes WHERE email = ? AND id = ?", (user, qs.get("id", [""])[0]))
-        else:
-            conn.close()
-            return self.send_json(404, {"error": "Not found"})
-        conn.commit()
-        conn.close()
-        self.send_json(200, {"ok": True})
-
-    def search_yt(self, query, shorts_only=False):
-        base = query if query else "study education learning"
-        search_q = f"{base} shorts" if shorts_only else base
-        url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote(search_q)
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        try:
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                html = resp.read().decode("utf-8", errors="ignore")
-        except Exception:
-            return []
-        ids = []
-        for vid in re.findall(r'"videoId":"([a-zA-Z0-9_-]{11})"', html):
-            if vid not in ids:
-                ids.append(vid)
-            if len(ids) >= 12:
-                break
-        label = "Study Short" if shorts_only else "Study"
-        return [{"id": vid, "title": f"{base} — {label}", "channel": "StudyTube"} for vid in ids]
-
-
-if __name__ == "__main__":
-    init_db()
-    port = int(os.environ.get("PORT", 5500))
-    print(f"Running on 0.0.0.0:{port}")
-    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
