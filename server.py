@@ -271,7 +271,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not user:
                 return self.send_json(401, {"error": "Login required"})
             conn = sqlite3.connect(DB_PATH)
-            rows = conn.execute("SELECT video_id, title, watched_at FROM history WHERE email = ? ORDER BY id DESC LIMIT 200", (user,)).fetchall()
+            rows = conn.execute("SELECT video_id, title, watched_at FROM history WHERE email = ? ORDER BY id DESC", (user,)).fetchall()
             conn.close()
             return self.send_json(200, {"items": [{"id": r[0], "title": r[1], "watched_at": r[2]} for r in rows]})
 
@@ -312,7 +312,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not user:
                 return self.send_json(401, {"error": "Login required"})
             conn = sqlite3.connect(DB_PATH)
-            rows = conn.execute("SELECT id, subject, message, created_at FROM community_posts ORDER BY id DESC LIMIT 200").fetchall()
+            rows = conn.execute("SELECT id, subject, message, created_at FROM community_posts ORDER BY id DESC", (user,)).fetchall()
             conn.close()
             return self.send_json(200, {"items": [{"id": r[0], "author": "Student", "subject": r[1], "message": r[2], "created_at": r[3]} for r in rows]})
 
@@ -373,7 +373,10 @@ class Handler(SimpleHTTPRequestHandler):
 
         if path == "/api/quiz-generate":
             topic = (data.get("topic") or "General Study").strip()[:80]
-            count = max(1, min(25, int(data.get("count") or 10)))
+            try:
+                count = max(1, int(data.get("count") or 10))
+            except Exception:
+                count = 10
             offset = max(0, int(data.get("offset") or 0))
             if not is_study_safe(topic):
                 return self.send_json(200, {"blocked": True, "items": []})
