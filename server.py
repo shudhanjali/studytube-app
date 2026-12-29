@@ -221,19 +221,6 @@ class Handler(SimpleHTTPRequestHandler):
         raw = self.rfile.read(length) if length > 0 else b"{}"
         return json.loads(raw.decode("utf-8"))
 
-    def ensure_default_subs(self, conn, email):
-        cur = conn.cursor()
-        if cur.execute("SELECT COUNT(*) FROM subscriptions WHERE email = ?", (email,)).fetchone()[0] == 0:
-            cur.executemany(
-                "INSERT OR IGNORE INTO subscriptions (email, name, topic) VALUES (?, ?, ?)",
-                [
-                    (email, "Kids & Basics", "1 2 3 counting kids learning"),
-                    (email, "General Knowledge & Exams", "GK current affairs study"),
-                    (email, "College & Coding", "study lecture explanation"),
-                ],
-            )
-            conn.commit()
-
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
@@ -246,7 +233,6 @@ class Handler(SimpleHTTPRequestHandler):
             if not user:
                 return self.send_json(401, {"error": "Unauthorized"})
             conn = sqlite3.connect(DB_PATH)
-            self.ensure_default_subs(conn, user)
             row = conn.execute("SELECT seconds_studied FROM study_stats WHERE email = ?", (user,)).fetchone()
             conn.close()
             return self.send_json(200, {"email": user, "seconds_studied": row[0] if row else 0})
@@ -266,7 +252,6 @@ class Handler(SimpleHTTPRequestHandler):
             if not user:
                 return self.send_json(401, {"error": "Login required"})
             conn = sqlite3.connect(DB_PATH)
-            self.ensure_default_subs(conn, user)
             rows = conn.execute("SELECT id, name, topic FROM subscriptions WHERE email = ? ORDER BY id DESC", (user,)).fetchall()
             conn.close()
             return self.send_json(200, {"items": [{"id": r[0], "name": r[1], "topic": r[2]} for r in rows]})
@@ -355,7 +340,6 @@ class Handler(SimpleHTTPRequestHandler):
                 try:
                     cur.execute("INSERT INTO users (email, salt, pw_hash) VALUES (?, ?, ?)", (email, salt, hash_password(password, salt)))
                     conn.commit()
-                    self.ensure_default_subs(conn, email)
                 except sqlite3.IntegrityError:
                     conn.close()
                     return self.send_json(409, {"error": "Account already exists"})
@@ -364,7 +348,6 @@ class Handler(SimpleHTTPRequestHandler):
                 if not row or not hmac.compare_digest(hash_password(password, row[0]), row[1]):
                     conn.close()
                     return self.send_json(401, {"error": "Invalid email or password"})
-                self.ensure_default_subs(conn, email)
             conn.close()
             token = make_token(email)
             return self.send_json(200, {"email": email}, [("Set-Cookie", f"st_session={token}; Path=/; Max-Age={SESSION_TTL}; HttpOnly; SameSite=Lax")])
@@ -498,7 +481,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def search_yt(self, query, shorts_only=False):
         base = query if query else "study education learning"
-        search_q = f"{base} shorts" if shorts_only else base
+        search_q = f"{base} #shorts" if shorts_only else f"{base} lecture tutorial"
         url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote(search_q)
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         try:
@@ -512,7 +495,7 @@ class Handler(SimpleHTTPRequestHandler):
                 ids.append(vid)
             if len(ids) >= 12:
                 break
-        label = "Study Short" if shorts_only else "Study"
+        label = "Short" if shorts_only else "Lecture"
         return [{"id": vid, "title": f"{base} — {label}", "channel": "StudyTube"} for vid in ids]
 
 
